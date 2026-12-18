@@ -1,0 +1,75 @@
+<view class="page">
+  <view class="intro card">
+    <text class="eyebrow">个性化练习</text>
+    <text class="title">数学口算</text>
+    <text class="subtitle">按年级和运算类型生成题目，预览确认后可导出 A4 练习。</text>
+  </view>
+
+  <view class="service-status {{serviceAvailable ? 'online' : 'offline'}}" bindtap="checkBackend">
+    <view class="status-indicator"></view>
+    <text>{{serviceStatus}}</text>
+    <text class="status-retry">点此重试</text>
+  </view>
+
+  <view class="card settings-card">
+    <view class="section-title">练习设置</view>
+    <view class="setting-row">
+      <text class="setting-label">年级</text>
+      <picker mode="selector" range="{{gradeOptions}}" value="{{gradeIndex}}" bindchange="onGradeChange">
+        <view class="picker-value">{{gradeLabel}} <text class="chevron">›</text></view>
+      </picker>
+    </view>
+    <view class="setting-row">
+      <text class="setting-label">题目数量</text>
+      <picker mode="selector" range="{{countOptions}}" value="{{countIndex}}" bindchange="onCountChange">
+        <view class="picker-value">{{countOptions[countIndex]}} <text class="chevron">›</text></view>
+      </picker>
+    </view>
+    <view class="setting-label operation-label">运算类型 <text class="hint">可多选</text></view>
+    <view class="operation-list">
+      <view wx:for="{{operations}}" wx:key="code" class="operation-chip {{item.selected ? 'selected' : ''}}" data-operation="{{item.code}}" bindtap="toggleOperation">{{item.label}}</view>
+    </view>
+    <view class="setting-row">
+      <text class="setting-label">应用题模式</text>
+      <picker mode="selector" range="{{wordTemplateOptions}}" value="{{wordTemplateIndex}}" bindchange="onWordTemplateChange">
+        <view class="picker-value">{{wordTemplateOptions[wordTemplateIndex]}} <text class="chevron">›</text></view>
+      </picker>
+    </view>
+    <button class="secondary action-button" loading="{{wordLoading}}" disabled="{{wordLoading}}" bindtap="generateWordProblems">加载已发布应用题</button>
+    <view wx:if="{{wordProblems.length}}" class="word-preview">
+      <text class="section-title">应用题预览</text>
+      <view wx:for="{{wordProblems}}" wx:key="id" class="word-item">
+        <text>{{index + 1}}. {{item.stem}}</text>
+        <text wx:if="{{item.difficulty}}" class="hint">难度：{{item.difficulty}}</text>
+      </view>
+      <button class="primary pdf-button" loading="{{wordExporting}}" disabled="{{wordExporting}}" bindtap="createWordPdf">打印应用题 PDF</button>
+    </view>
+    <view class="switch-row">
+      <view class="switch-copy"><text class="setting-label">附带答案页</text><text class="hint">答案单独排在练习后</text></view>
+      <switch checked="{{includeAnswerSheet}}" color="#3978d4" bindchange="onAnswerSheetChange" />
+    </view>
+  </view>
+
+  <button class="primary action-button" loading="{{loading}}" disabled="{{loading}}" bindtap="generateQuestions">{{loading ? '正在生成…' : (hasQuestions ? '重新生成练习' : '生成练习题')}}</button>
+
+  <view wx:if="{{hasQuestions}}" class="results">
+    <view class="result-heading">
+      <view><text class="section-title">练习预览</text><text class="result-meta">{{gradeLabel}} · 共 {{questions.length}} 道</text></view>
+      <text class="answer-note">答案在 PDF 中</text>
+    </view>
+    <view class="question-grid">
+      <view wx:for="{{questions}}" wx:key="number" class="question-item">
+        <text class="question-number">{{item.number}}.</text>
+        <text class="expression">{{item.expression}}</text>
+      </view>
+    </view>
+    <button class="primary pdf-button" loading="{{exporting}}" disabled="{{exporting}}" bindtap="createPdf">{{exporting ? '正在制作 PDF…' : '生成并打开打印版 PDF'}}</button>
+    <text class="footnote">PDF 为 A4 版式，可在打开后的菜单中保存或分享。</text>
+  </view>
+
+  <view wx:else class="tip-card">
+    <text class="tip-icon">✦</text>
+    <text class="tip-title">先设置，再开始练习</text>
+    <text class="hint">题目由本地练习服务即时生成，不会保存学生个人信息。</text>
+  </view>
+</view>

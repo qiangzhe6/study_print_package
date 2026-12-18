@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ProjectModuleManager">
+    <modules>
+      <module fileurl="file://$PROJECT_DIR$/.idea/study-print-assistant-backend.iml" filepath="$PROJECT_DIR$/.idea/study-print-assistant-backend.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/study_print_package.iml" filepath="$PROJECT_DIR$/.idea/study_print_package.iml" />
+    </modules>
+  </component>
+</project>

@@ -1,0 +1,10 @@
+<view class="page">
+  <view class="hero"><text class="eyebrow">学习工具 · 阅读</text><text class="title">阅读理解</text><text class="subtitle">只加载已审核发布的阅读文章和题目。</text></view>
+  <view class="card">
+    <view class="row"><text>年级</text><picker mode="selector" range="{{gradeOptions}}" value="{{gradeIndex}}" bindchange="onGradeChange"><text>{{gradeLabel}} ›</text></picker></view>
+    <view class="row"><text>附参考答案</text><switch checked="{{includeAnswerSheet}}" bindchange="onAnswerSheetChange" /></view>
+  </view>
+  <view wx:if="{{passages.length}}" class="card"><text class="section-title">已发布文章</text><view wx:for="{{passages}}" wx:key="id" class="passage"><text class="passage-title">{{item.title}}</text><text class="meta">{{item.genre || '阅读'}} · {{item.difficulty || '基础'}}</text><button size="mini" data-id="{{item.id}}" bindtap="createPdf">导出 PDF</button></view></view>
+  <view wx:elif="{{!loading}}" class="card empty">当前年级暂无已发布阅读文章。</view>
+  <button class="back" bindtap="goBack">返回上一页</button>
+</view>

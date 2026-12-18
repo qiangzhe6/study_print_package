@@ -1,0 +1,18 @@
+{
+  "miniprogramRoot": "./",
+  "projectname": "小学学习打印助手",
+  "description": "小学学习打印助手 V1.0",
+  "appid": "wxf0dc365eae4ddaf8",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "postcss": true,
+    "minified": true,
+    "typescript": true,
+    "useCompilerPlugins": [
+      "typescript"
+    ]
+  },
+  "compileType": "miniprogram",
+  "simulatorPluginLibVersion": {}
+}

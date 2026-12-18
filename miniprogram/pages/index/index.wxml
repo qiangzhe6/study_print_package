@@ -1,0 +1,28 @@
+<view class="page">
+  <view class="hero">
+    <view class="brand-mark">学</view>
+    <text class="eyebrow">每天一点练习，让学习更轻松</text>
+    <text class="title">小学学习打印助手</text>
+    <text class="subtitle">快速生成适合 A4 打印的家庭练习</text>
+    <button class="primary start" bindtap="openMath">开始数学口算 <text class="button-arrow">→</text></button>
+  </view>
+
+  <view class="section-heading"><text>练习工具</text><text class="section-note">V1.0</text></view>
+  <view class="tool-card active-card" bindtap="openMath">
+    <view class="tool-icon math-icon">＋</view>
+    <view class="tool-copy"><text class="tool-title">数学口算</text><text class="tool-desc">自选年级、运算和题目数量</text></view>
+    <text class="tool-arrow">›</text>
+  </view>
+  <view class="tool-card active-card" bindtap="openChinese">
+    <view class="tool-icon other-icon">文</view>
+    <view class="tool-copy"><text class="tool-title">语文练习</text><text class="tool-desc">按年级练习已审核发布的语文资料</text></view>
+    <text class="tool-arrow">›</text>
+  </view>
+  <view class="tool-card active-card" bindtap="openEnglish">
+    <view class="tool-icon english-icon">A</view>
+    <view class="tool-copy"><text class="tool-title">英语练习</text><text class="tool-desc">按年级练习已审核发布的英语资料</text></view>
+    <text class="tool-arrow">›</text>
+  </view>
+
+  <view class="home-note"><text class="note-dot"></text><text>练习即时生成，支持预览并导出打印 PDF</text></view>
+</view>

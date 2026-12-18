@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: study_print
+      POSTGRES_USER: study
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the project .env file}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - study_print_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U study -d study_print"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  study_print_pg:

@@ -1,0 +1,7 @@
+<view class="page">
+  <view class="hero"><text class="eyebrow">学习工具 · 作文</text><text class="title">作文练习</text><text class="subtitle">只加载已审核发布的作文任务。</text></view>
+  <view class="card"><view class="row"><text>年级</text><picker mode="selector" range="{{gradeOptions}}" value="{{gradeIndex}}" bindchange="onGradeChange"><text>{{gradeLabel}} ›</text></picker></view></view>
+  <view wx:if="{{tasks.length}}" class="card"><text class="section-title">已发布作文任务</text><view wx:for="{{tasks}}" wx:key="id" class="task"><text class="task-title">{{item.title_or_prompt}}</text><text class="meta">{{item.genre}} · {{item.requirements || '自由发挥'}}</text><button size="mini" data-id="{{item.id}}" bindtap="createPdf">导出稿纸 PDF</button></view></view>
+  <view wx:elif="{{!loading}}" class="card empty">当前年级暂无已发布作文任务。</view>
+  <button class="back" bindtap="goBack">返回上一页</button>
+</view>
