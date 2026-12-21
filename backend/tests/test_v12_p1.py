@@ -12,7 +12,7 @@ def test_v12_migration_is_at_p1_revision():
     db = SessionLocal()
     try:
         revision = db.execute(text("select version_num from alembic_version")).scalar()
-        assert revision == "20261218_001"
+        assert revision == "20261219_002"
     finally:
         db.close()
 

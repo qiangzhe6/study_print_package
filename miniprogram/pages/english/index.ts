@@ -1,4 +1,16 @@
 import { API_BASE_URL, request } from '../../utils/api'
+import {
+  getProfileSettings,
+  getRememberedGradeState,
+  openPreview,
+  PreviewPayload,
+  rememberGrade,
+  rememberSemester,
+  rememberUnit,
+  semesterIndexOf,
+  withSourceInfo
+} from '../../utils/preview'
+import { loadUnitOptions, resolveUnitIndex, SEMESTER_LABELS, SEMESTER_VALUES, unitLabels } from '../../utils/curriculum'
 
 type EnglishType = 'word' | 'phrase' | 'sentence'
 type EnglishItem = {
@@ -8,6 +20,14 @@ type EnglishItem = {
   chinese_meaning: string | null
   phonetic: string | null
   part_of_speech: string | null
+  example_sentence?: string | null
+  plural_form?: string | null
+  past_form?: string | null
+  semester?: string | null
+  unit_name?: string | null
+  source_note?: string | null
+  rights_basis?: string | null
+  source_label?: string
 }
 type GenerateResponse = {
   grade: number
@@ -21,14 +41,19 @@ type EnglishPageData = {
   gradeLabel: string
   gradeOptions: string[]
   gradeIndex: number
+  semesterLabels: string[]
+  semesterIndex: number
+  semester: string
+  unitLabels: string[]
+  unitCodes: string[]
+  unitIndex: number
+  unitName: string
   types: { code: EnglishType; label: string }[]
   typeOptions: string[]
   typeIndex: number
   selectedType: EnglishType
-  countOptions: string[]
-  countValues: number[]
-  countIndex: number
-  questionCount: number
+  repetitions: number
+  maxRepetitions: number
   items: EnglishItem[]
   hasItems: boolean
   emptyResult: boolean
@@ -40,14 +65,22 @@ type EnglishPageData = {
   serviceAvailable: boolean
 }
 
-const countValues = [10, 20, 30, 40, 50]
+const REPETITION_DEFAULT = 2
+const REPETITION_MAX = 10
 
 Page({
   data: {
-    grade: 3,
-    gradeLabel: '三年级',
+    grade: 1,
+    gradeLabel: '一年级',
     gradeOptions: ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级'],
-    gradeIndex: 2,
+    gradeIndex: 0,
+    semesterLabels: SEMESTER_LABELS,
+    semesterIndex: 1,
+    semester: '上册',
+    unitLabels: ['全部'],
+    unitCodes: [''],
+    unitIndex: 0,
+    unitName: '',
     types: [
       { code: 'word', label: '单词' },
       { code: 'phrase', label: '短语' },
@@ -56,10 +89,8 @@ Page({
     typeOptions: ['单词', '短语', '句子'],
     typeIndex: 0,
     selectedType: 'word',
-    countOptions: countValues.map((count) => `${count} 条`),
-    countValues,
-    countIndex: 1,
-    questionCount: 20,
+    repetitions: REPETITION_DEFAULT,
+    maxRepetitions: REPETITION_MAX,
     items: [],
     hasItems: false,
     emptyResult: false,
@@ -72,7 +103,29 @@ Page({
   } as EnglishPageData,
 
   onLoad() {
+    const remembered = getRememberedGradeState()
+    const profile = getProfileSettings()
+    this.setData({
+      grade: remembered.grade,
+      gradeLabel: remembered.gradeLabel,
+      gradeIndex: remembered.gradeIndex,
+      semester: profile.semester,
+      semesterIndex: semesterIndexOf(profile.semester)
+    })
     this.checkBackend()
+    this.refreshUnits()
+  },
+
+  async refreshUnits() {
+    const options = await loadUnitOptions('english', this.data.grade, this.data.semester)
+    const profile = getProfileSettings()
+    const unitIndex = resolveUnitIndex(options, profile.unitName)
+    this.setData({
+      unitLabels: unitLabels(options),
+      unitCodes: options.map((item) => item.code),
+      unitIndex,
+      unitName: options[unitIndex] ? options[unitIndex].code : ''
+    })
   },
 
   async checkBackend() {
@@ -91,7 +144,28 @@ Page({
 
   onGradeChange(event: { detail: { value: string } }) {
     const gradeIndex = Number(event.detail.value)
-    this.setData({ gradeIndex, grade: gradeIndex + 1, gradeLabel: this.data.gradeOptions[gradeIndex] })
+    const grade = gradeIndex + 1
+    const gradeLabel = this.data.gradeOptions[gradeIndex]
+    this.setData({ gradeIndex, grade, gradeLabel })
+    rememberGrade(grade, gradeLabel)
+    this.clearItems()
+    this.refreshUnits()
+  },
+
+  onSemesterChange(event: { detail: { value: string } }) {
+    const semesterIndex = Number(event.detail.value)
+    const semester = SEMESTER_VALUES[semesterIndex] || ''
+    this.setData({ semesterIndex, semester })
+    if (semester) rememberSemester(semester)
+    this.clearItems()
+    this.refreshUnits()
+  },
+
+  onUnitChange(event: { detail: { value: string } }) {
+    const unitIndex = Number(event.detail.value)
+    const unitName = this.data.unitCodes[unitIndex] || ''
+    this.setData({ unitIndex, unitName })
+    if (unitName) rememberUnit(unitName)
     this.clearItems()
   },
 
@@ -101,10 +175,19 @@ Page({
     this.clearItems()
   },
 
-  onCountChange(event: { detail: { value: string } }) {
-    const countIndex = Number(event.detail.value)
-    this.setData({ countIndex, questionCount: this.data.countValues[countIndex] })
+  selectTypeChip(event: { currentTarget: { dataset: { code: EnglishType } } }) {
+    const code = event.currentTarget.dataset.code
+    if (code === this.data.selectedType) return
+    const typeIndex = this.data.types.findIndex((item) => item.code === code)
+    if (typeIndex < 0) return
+    this.setData({ typeIndex, selectedType: code })
     this.clearItems()
+  },
+
+  changeRepetitions(event: { currentTarget: { dataset: { delta: number | string } } }) {
+    const delta = Number(event.currentTarget.dataset.delta)
+    const repetitions = Math.min(REPETITION_MAX, Math.max(1, this.data.repetitions + delta))
+    this.setData({ repetitions })
   },
 
   onAnswerSheetChange(event: { detail: { value: boolean } }) {
@@ -114,19 +197,27 @@ Page({
   async generatePractice() {
     this.setData({ loading: true })
     try {
-      const result = await request<GenerateResponse>('/api/v1/english/generate', 'POST', {
+      const payload: Record<string, any> = {
         grade: this.data.grade,
         item_type: this.data.selectedType,
-        count: this.data.questionCount
-      })
+        count: 50
+      }
+      if (this.data.semester) {
+        payload.semester = this.data.semester
+      }
+      if (this.data.unitName) {
+        payload.unit_name = this.data.unitName
+      }
+      const result = await request<GenerateResponse>('/api/v1/english/generate', 'POST', payload)
+      const items = result.items.map((item) => withSourceInfo(item))
       this.setData({
-        items: result.items,
-        hasItems: result.items.length > 0,
-        emptyResult: result.items.length === 0,
+        items,
+        hasItems: items.length > 0,
+        emptyResult: items.length === 0,
         totalAvailable: result.total_available
       })
-      if (result.items.length) {
-        wx.showToast({ title: `已选取 ${result.items.length} 条已发布资料`, icon: 'success' })
+      if (items.length) {
+        wx.showToast({ title: `已读取 ${items.length} 条已发布资料`, icon: 'success' })
       }
     } catch (error) {
       wx.showModal({
@@ -139,6 +230,31 @@ Page({
     }
   },
 
+  async previewPractice() {
+    if (!this.data.items.length) {
+      await this.generatePractice()
+    }
+    if (!this.data.items.length) return
+    const typeLabel = this.data.typeOptions[this.data.typeIndex] || '英语练习'
+    const payload: PreviewPayload = {
+      kind: 'english',
+      title: '英语练习',
+      paperTitle: `${this.data.gradeLabel} 英语${typeLabel}练习`,
+      badge: `${typeLabel} · 共 ${this.data.items.length} 条 · 每个书写 ${this.data.repetitions} 遍`,
+      gradeLabel: this.data.gradeLabel,
+      includeAnswerSheet: this.data.includeAnswerSheet,
+      items: this.data.items,
+      printPath: '/api/v1/english/prints',
+      printData: {
+        grade: this.data.grade,
+        item_ids: this.data.items.map((item) => item.id),
+        include_answer_sheet: this.data.includeAnswerSheet,
+        repetitions: this.data.repetitions
+      }
+    }
+    openPreview(payload)
+  },
+
   async createPdf() {
     if (!this.data.items.length) {
       wx.showToast({ title: '请先加载已发布资料', icon: 'none' })
@@ -149,7 +265,8 @@ Page({
       const result = await request<{ download_url: string }>('/api/v1/english/prints', 'POST', {
         grade: this.data.grade,
         item_ids: this.data.items.map((item) => item.id),
-        include_answer_sheet: this.data.includeAnswerSheet
+        include_answer_sheet: this.data.includeAnswerSheet,
+        repetitions: this.data.repetitions
       })
       const downloadUrl = result.download_url.startsWith('http')
         ? result.download_url
@@ -189,6 +306,14 @@ Page({
 
   openEnglishExercise() {
     wx.navigateTo({ url: '/pages/english_exercise/index' })
+  },
+
+  openReading() {
+    wx.navigateTo({ url: '/pages/english_reading/index' })
+  },
+
+  openWriting() {
+    wx.navigateTo({ url: '/pages/english_writing/index' })
   },
 
   openChinese() {

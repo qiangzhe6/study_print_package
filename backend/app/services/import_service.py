@@ -59,6 +59,19 @@ def save_private_upload(filename: str, content: bytes, file_hash: str) -> Path:
     return path
 
 
+def _flatten_v12_records(parsed: dict[str, list[dict]]) -> list[dict]:
+    records = []
+    for sheet_name, rows in parsed.items():
+        for record in rows:
+            records.append({
+                **record,
+                "_v12_sheet": sheet_name,
+                "_v12_sheet_row": record.get("row_no"),
+                "row_no": len(records) + 1,
+            })
+    return records
+
+
 def parse_supported_file(filename: str, content: bytes, template_code: str | None = None) -> list[dict]:
     suffix = Path(filename).suffix.lower()
     if suffix in (".csv", ".tsv"):
@@ -67,27 +80,15 @@ def parse_supported_file(filename: str, content: bytes, template_code: str | Non
         if template_code in {"v12_english", "v12_unified_english"}:
             from app.parsers.v12_english_parsers import parse_v12_english_xlsx
             parsed = parse_v12_english_xlsx(content)
-            records = []
-            for sheet_name, rows in parsed.items():
-                for record in rows:
-                    records.append({**record, "_v12_sheet": sheet_name})
-            return records
+            return _flatten_v12_records(parsed)
         if template_code in {"v12_chinese", "v12_unified_chinese"}:
             from app.parsers.v12_chinese_parsers import parse_v12_chinese_xlsx
             parsed = parse_v12_chinese_xlsx(content)
-            records = []
-            for sheet_name, rows in parsed.items():
-                for record in rows:
-                    records.append({**record, "_v12_sheet": sheet_name})
-            return records
+            return _flatten_v12_records(parsed)
         if template_code in {"v12_unified_math", "v12_math"}:
             from app.parsers.v12_math_parsers import parse_v12_math_xlsx
             parsed = parse_v12_math_xlsx(content)
-            records = []
-            for sheet_name, rows in parsed.items():
-                for record in rows:
-                    records.append({**record, "_v12_sheet": sheet_name})
-            return records
+            return _flatten_v12_records(parsed)
         if template_code == "math_word_problem_v11":
             from app.parsers.v11_parsers import parse_math_word_problem_xlsx
             return parse_math_word_problem_xlsx(content)

@@ -12,6 +12,7 @@ def build_workbook(extra_reading_question=False, extra_sense=False):
         sheet = workbook.active if index == 0 else workbook.create_sheet()
         sheet.title = sheet_name
         sheet.append(headers)
+        sheet.append(["字段说明"] * len(headers))
         if sheet_name == "语文_生字":
             sheet.append(["CH001", "好", "女", 6, "左右", "1,2,3", 1, 6, 1, "授权来源", "可使用"])
         if sheet_name == "语文_生字读音释义":

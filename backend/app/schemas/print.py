@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -17,6 +19,7 @@ class PrintRequest(BaseModel):
     include_name_date: bool = True
     include_answer_sheet: bool = True
     margin_mm: float = Field(default=12, ge=8, le=20)
+    layout: Literal["normal", "vertical"] = "normal"
 
 
 class PrintCreateResponse(BaseModel):

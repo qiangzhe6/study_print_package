@@ -9,7 +9,10 @@ class MathGenerateRequest(BaseModel):
     operand_digits: list[int] | None = None
     difficulty: Literal["basic", "intermediate", "advanced"] = "basic"
     carry_borrow: Literal["unlimited", "mixed", "no_carry", "with_carry", "no_borrow", "with_borrow"] = "mixed"
+    add_carry: Literal["unlimited", "carry", "no_carry"] = "unlimited"
+    subtract_borrow: Literal["unlimited", "borrow", "no_borrow"] = "unlimited"
     division_mode: Literal["integer_only", "remainder_allowed"] = "integer_only"
+    layout: Literal["normal", "vertical"] = "normal"
     result_range: tuple[int, int] | None = None
     deduplicate: bool = True
     seed: int | None = None

@@ -1,7 +1,77 @@
-<view class="page">
-  <view class="hero"><text class="eyebrow">学习工具 · 作文</text><text class="title">作文练习</text><text class="subtitle">只加载已审核发布的作文任务。</text></view>
-  <view class="card"><view class="row"><text>年级</text><picker mode="selector" range="{{gradeOptions}}" value="{{gradeIndex}}" bindchange="onGradeChange"><text>{{gradeLabel}} ›</text></picker></view></view>
-  <view wx:if="{{tasks.length}}" class="card"><text class="section-title">已发布作文任务</text><view wx:for="{{tasks}}" wx:key="id" class="task"><text class="task-title">{{item.title_or_prompt}}</text><text class="meta">{{item.genre}} · {{item.requirements || '自由发挥'}}</text><button size="mini" data-id="{{item.id}}" bindtap="createPdf">导出稿纸 PDF</button></view></view>
-  <view wx:elif="{{!loading}}" class="card empty">当前年级暂无已发布作文任务。</view>
-  <button class="back" bindtap="goBack">返回上一页</button>
+<view class="page sub-page writing-page">
+  <app-header title="语文作文" />
+
+  <view class="page-body">
+    <view class="filter-bar">
+      <picker class="filter-picker" mode="selector" range="{{gradeOptions}}" value="{{gradeIndex}}" bindchange="onGradeChange">
+        <view class="filter-pill">
+          <text class="filter-key">年级</text>
+          <text class="filter-val">{{gradeLabel}}</text>
+          <view class="mini-caret"></view>
+        </view>
+      </picker>
+      <picker class="filter-picker is-last" mode="selector" range="{{semesterLabels}}" value="{{semesterIndex}}" bindchange="onSemesterChange">
+        <view class="filter-pill is-last">
+          <text class="filter-key">册次</text>
+          <text class="filter-val">{{semesterLabels[semesterIndex]}}</text>
+          <view class="mini-caret"></view>
+        </view>
+      </picker>
+    </view>
+
+    <view class="panel-card setting-card">
+      <view class="qty-row setting-qty">
+        <text class="qty-label">题目数量：</text>
+        <view class="stepper">
+          <view class="stepper-btn {{count > 1 ? '' : 'is-disabled'}}" data-delta="-1" bindtap="changeCount">-</view>
+          <text class="stepper-value">{{count}}</text>
+          <view class="stepper-btn {{count >= maxCount ? 'is-disabled' : ''}}" data-delta="1" bindtap="changeCount">+</view>
+        </view>
+        <text class="qty-hint">每次打印 {{count}} 道作文题</text>
+      </view>
+    </view>
+
+    <view wx:if="{{loading}}" class="state-card">
+      <text class="state-text">正在读取已发布语文作文任务…</text>
+    </view>
+
+    <block wx:elif="{{tasks.length}}">
+      <view class="section-heading">
+        <text class="section-title">本次打印题目</text>
+        <text class="section-note">共 {{tasks.length}} 题</text>
+      </view>
+      <view class="card preview-card">
+        <view
+          wx:for="{{tasks}}"
+          wx:key="id"
+          class="inline-list-item {{index === tasks.length - 1 ? 'is-last' : ''}}"
+        >
+          <view class="inline-item-head">
+            <text class="inline-item-title">{{item.title_or_prompt}}</text>
+            <text class="inline-item-number">{{index + 1}}</text>
+          </view>
+          <view class="list-item-tags">
+            <text class="tag tag--orange">{{item.genre}}</text>
+            <text wx:if="{{item.semester}}" class="tag tag--green">{{item.semester}}</text>
+            <text wx:if="{{item.writing_lines}}" class="tag">{{item.writing_lines}} 行方格稿纸</text>
+            <text wx:if="{{item.source_label}}" class="tag tag--purple">来源 {{item.source_label}}</text>
+          </view>
+          <text wx:if="{{item.requirements}}" class="hint">要求：{{item.requirements}}</text>
+        </view>
+      </view>
+    </block>
+
+    <view wx:else class="empty-card">
+      <view class="empty-icon">写</view>
+      <text class="empty-title">当前筛选条件暂无已发布语文作文任务</text>
+      <text class="empty-copy">可切换年级或册次后重试；当前不会用虚构内容填充。作文任务需在管理后台审核发布后才会显示。</text>
+    </view>
+  </view>
+
+  <view class="action-dock">
+    <button class="btn-primary" loading="{{exporting}}" disabled="{{exporting || loading}}" bindtap="previewPractice">
+      <view class="btn-glyph">印</view>
+      <text>{{loading ? '正在读取资料…' : '预览打印'}}</text>
+    </button>
+  </view>
 </view>

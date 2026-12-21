@@ -12,6 +12,7 @@ def build_workbook(orphan_reading=False, orphan_paper=False):
         sheet = workbook.active if index == 0 else workbook.create_sheet()
         sheet.title = sheet_name
         sheet.append(headers)
+        sheet.append(["字段说明"] * len(headers))
         if sheet_name == "英语_阅读文章":
             sheet.append(["EP001", "Our School", "This is our school.", "这是我们的学校。", "school", "基础", "1,2,3", "授权来源", "", "可使用"])
         if sheet_name == "英语_阅读问题":

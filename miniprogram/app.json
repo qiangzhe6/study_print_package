@@ -1,6 +1,30 @@
 {
-  "pages": ["pages/index/index", "pages/math/index", "pages/chinese/index", "pages/english/index", "pages/reading/index", "pages/writing/index", "pages/english_exercise/index"],
-  "window": { "navigationBarTitleText": "小学学习打印助手", "navigationBarBackgroundColor": "#ffffff", "navigationBarTextStyle": "black", "backgroundTextStyle": "light" },
+  "pages": [
+    "pages/index/index",
+    "pages/math/index",
+    "pages/chinese/index",
+    "pages/english/index",
+    "pages/reading/index",
+    "pages/writing/index",
+    "pages/english_reading/index",
+    "pages/english_writing/index",
+    "pages/english_exercise/index",
+    "pages/assembly/index",
+    "pages/profile/index",
+    "pages/preview/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "小学学习打印助手",
+    "navigationBarBackgroundColor": "#eef5ff",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f5f9ff",
+    "backgroundTextStyle": "dark",
+    "navigationStyle": "custom"
+  },
+  "usingComponents": {
+    "app-header": "/components/app-header/index",
+    "bottom-nav": "/components/bottom-nav/index"
+  },
   "style": "v2",
   "sitemapLocation": "sitemap.json"
 }

@@ -15,6 +15,7 @@ import {
 } from './core/api'
 
 type PageKey = 'dashboard' | 'imports' | 'review'
+type StatusTone = 'success' | 'warning' | 'danger' | 'info'
 
 const activePage = ref<PageKey>('dashboard')
 const profile = ref<AdminProfile | null>(getProfile())
@@ -27,6 +28,7 @@ const apiAvailable = ref(false)
 const jobs = ref<ImportJob[]>([])
 const activeJob = ref<ImportCreated | null>(null)
 const activeJobId = ref<number | null>(null)
+const selectedRecordIds = ref<number[]>([])
 const loginForm = ref({ username: '', password: '' })
 const importForm = ref({
   subject: 'math' as 'math' | 'chinese' | 'english',
@@ -35,7 +37,8 @@ const importForm = ref({
   sourceDescription: '',
   rightsBasis: '',
   sourceUrl: '',
-  templateCode: 'math_word_problem_v11',
+  templateVersion: 'v1.2' as 'v1.1' | 'v1.2',
+  templateCode: 'v12_unified_math',
   replaceExisting: false
 })
 const selectedFile = ref<File | null>(null)
@@ -54,11 +57,19 @@ const subjectOptions = [
   { value: 'english', label: '英语' }
 ]
 function syncTemplateCode(): void {
-  if (importForm.value.templateCode.startsWith('v12_unified')) return
+  if (importForm.value.templateVersion === 'v1.2') {
+    importForm.value.templateCode = `v12_unified_${importForm.value.subject}`
+    return
+  }
   if (importForm.value.subject === 'math') importForm.value.templateCode = 'math_word_problem_v11'
   else if (importForm.value.subject === 'chinese' && importForm.value.contentType === 'character') importForm.value.templateCode = 'chinese_vocab_v11'
   else if (importForm.value.subject === 'chinese') importForm.value.templateCode = 'chinese_text_v11'
   else importForm.value.templateCode = 'english_exercise_v11'
+}
+
+function setTemplateVersion(version: 'v1.1' | 'v1.2'): void {
+  importForm.value.templateVersion = version
+  syncTemplateCode()
 }
 
 const contentTypeOptions = computed(() => {
@@ -70,6 +81,7 @@ const contentTypeOptions = computed(() => {
   return [{ value: 'word', label: '英语词汇 / 短语 / 句子' }]
 })
 const waitingCount = computed(() => jobs.value.filter((job) => job.status === 'review_required').length)
+const pendingReviewCount = computed(() => activeJob.value?.records?.filter((record) => record.review_status === 'pending').length ?? 0)
 const publishedCount = computed(() => jobs.value.filter((job) => job.status === 'published').length)
 const errorRows = computed(() => jobs.value.reduce((sum, job) => sum + job.error_rows, 0))
 const totalRows = computed(() => jobs.value.reduce((sum, job) => sum + job.total_rows, 0))
@@ -140,6 +152,7 @@ async function loadJobs(): Promise<void> {
 }
 
 async function loadJob(jobId: number): Promise<void> {
+  selectedRecordIds.value = []
   activeJobId.value = jobId
   detailBusy.value = true
   try {
@@ -199,16 +212,16 @@ async function downloadTemplate(): Promise<void> {
   try {
     const base = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
     const token = getToken()
-    let filename = '小学学习打印助手_V1.2_数学语文英语三科统一导入模板.xlsx'
-    let response = await fetch(`${base}/api/v1/admin/templates/v12-unified`, {
+    const isV12 = importForm.value.templateVersion === 'v1.2'
+    const filename = isV12
+      ? '小学学习打印助手_V1.2_数学语文英语三科统一导入模板.xlsx'
+      : '小学学习打印助手_V1.1_标准资料导入模板.xlsx'
+    const endpoint = isV12
+      ? '/api/v1/admin/templates/v12-unified'
+      : '/api/v1/admin/templates/math-word-problem-v11'
+    const response = await fetch(`${base}${endpoint}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {}
     })
-    if (!response.ok) {
-      filename = '小学学习打印助手_V1.1_标准资料导入模板.xlsx'
-      response = await fetch(`${base}/api/v1/admin/templates/math-word-problem-v11`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      })
-    }
     if (!response.ok) throw new Error(`模板下载失败（${response.status}）`)
     const blob = await response.blob()
     const url = URL.createObjectURL(blob)
@@ -310,6 +323,73 @@ async function saveCorrection(): Promise<void> {
   }
 }
 
+async function deleteImport(job: ImportJob): Promise<void> {
+  const warning = job.status === 'published'
+    ? '此批次对应的已发布资料会被停用，不再出现在小程序可用资料中；记录保留用于审计。'
+    : '此批次的暂存记录和导入任务将被删除。'
+  if (!window.confirm(`确定删除导入批次 #${job.id}（${job.filename || '未命名文件'}）？\n\n${warning}\n原始上传文件会保留，不会自动清理。`)) return
+  try {
+    const result = await apiRequest<{ message: string; disabled_published_content: number }>(`/api/v1/admin/imports/${job.id}`, { method: 'DELETE' })
+    if (activeJobId.value === job.id) {
+      activeJob.value = null
+      activeJobId.value = null
+      if (activePage.value === 'review') activePage.value = 'imports'
+    }
+    await loadJobs()
+    ElMessage.success(`${result.message} 停用资料 ${result.disabled_published_content} 条。`)
+  } catch (error) {
+    showError(error)
+  }
+}
+
+function canSelectReviewRecord(record: ImportRecord): boolean {
+  return activeJob.value?.status !== 'published' && record.review_status !== 'published'
+}
+
+function handleReviewSelection(selection: ImportRecord[]): void {
+  selectedRecordIds.value = selection
+    .filter((record) => record.review_status !== 'published')
+    .map((record) => record.id)
+}
+
+async function submitBatchReview(decision: 'approved' | 'rejected'): Promise<void> {
+  if (!activeJob.value || !selectedRecordIds.value.length) {
+    ElMessage.warning('请先勾选要审核的记录')
+    return
+  }
+  if (decision === 'approved') {
+    const invalidSelected = (activeJob.value.records ?? []).filter(
+      (record) => selectedRecordIds.value.includes(record.id) && record.validation_errors.length > 0
+    )
+    if (invalidSelected.length) {
+      ElMessage.warning(`选中记录中有 ${invalidSelected.length} 条校验失败，请先修正或取消勾选`)
+      return
+    }
+  }
+  const jobId = activeJob.value.id
+  const recordIds = [...selectedRecordIds.value]
+  const decisionLabel = decision === 'approved' ? '通过' : '退回'
+  if (!window.confirm(`确定批量${decisionLabel}所选的 ${recordIds.length} 条记录吗？`)) return
+  detailBusy.value = true
+  try {
+    const result = await apiRequest<{ reviewed_count: number; job_status: string }>(
+      `/api/v1/admin/imports/${jobId}/records/batch-review`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ record_ids: recordIds, decision })
+      }
+    )
+    selectedRecordIds.value = []
+    await loadJob(jobId)
+    await loadJobs()
+    ElMessage.success(`已批量${decisionLabel} ${result.reviewed_count} 条记录`)
+  } catch (error) {
+    showError(error)
+  } finally {
+    detailBusy.value = false
+  }
+}
+
 async function publishJob(): Promise<void> {
   if (!activeJob.value) return
   try {
@@ -322,7 +402,7 @@ async function publishJob(): Promise<void> {
   }
 }
 
-function subjectName(subject: ImportJob['subject']): string {
+function subjectName(subject: ImportJob['subject'] | null): string {
   return subjectOptions.find((item) => item.value === subject)?.label ?? '未指定学科'
 }
 
@@ -335,7 +415,7 @@ function statusName(status: string): string {
   return labels[status] ?? status
 }
 
-function statusType(status: string): 'success' | 'warning' | 'danger' | 'info' {
+function statusType(status: string): StatusTone {
   if (status === 'published' || status === 'approved') return 'success'
   if (status === 'review_required' || status === 'parsing') return 'warning'
   if (status === 'failed' || status === 'rejected') return 'danger'
@@ -347,10 +427,24 @@ function reviewName(status: ImportRecord['review_status']): string {
   return labels[status]
 }
 
+function reviewTone(record: ImportRecord): StatusTone {
+  if (record.review_status === 'approved' || record.review_status === 'published') return 'success'
+  if (record.review_status === 'rejected' || record.validation_errors.length > 0) return 'danger'
+  return 'warning'
+}
+
 function formatDate(value: string | null): string {
   if (!value) return '—'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN', { hour12: false })
+}
+
+function fileExt(filename: string | null): string {
+  if (!filename) return 'FILE'
+  const parts = filename.split('.')
+  if (parts.length < 2) return 'FILE'
+  const ext = (parts.pop() || '').trim().toUpperCase()
+  return ext ? ext.slice(0, 4) : 'FILE'
 }
 
 function recordContent(record: ImportRecord): string {
@@ -377,60 +471,172 @@ onMounted(() => {
 <template>
   <div
     v-if="!hasSession"
-    class="login-page"
+    class="auth-shell"
   >
-    <div class="login-decoration decoration-one" />
-    <div class="login-decoration decoration-two" />
-    <el-card
-      class="login-card"
-      shadow="always"
-    >
-      <div class="login-brand">
-        <span class="brand-mark">练</span><div><strong>小学学习打印助手</strong><small>管理工作台 · 内容与审核</small></div>
-      </div>
-      <div class="login-heading">
-        <h1>管理员登录</h1><p>登录后管理学习资料导入、审核与发布</p>
-      </div>
-      <el-form
-        label-position="top"
-        @submit.prevent="submitLogin"
-      >
-        <el-form-item label="管理员账号">
-          <el-input
-            v-model="loginForm.username"
-            autocomplete="username"
-            placeholder="请输入管理员账号"
-            size="large"
-            @keyup.enter="submitLogin"
-          />
-        </el-form-item>
-        <el-form-item label="登录密码">
-          <el-input
-            v-model="loginForm.password"
-            type="password"
-            show-password
-            autocomplete="current-password"
-            placeholder="至少 12 个字符"
-            size="large"
-            @keyup.enter="submitLogin"
-          />
-        </el-form-item>
-        <el-button
-          type="primary"
-          size="large"
-          class="login-submit"
-          :loading="loginBusy"
-          @click="submitLogin"
-        >
-          登录管理后台
-        </el-button>
-      </el-form>
-      <div class="login-tip">
-        需要先启动后端并配置管理员账号。密码不会保存在浏览器中。
-      </div>
-    </el-card>
-    <div class="login-footer">
-      小学学习打印助手 <span>·</span> 安全管理入口
+    <div class="auth-panel">
+      <section class="auth-story">
+        <div class="auth-story-brand">
+          <span class="brand-mark">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M6 9V3h12v6" />
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+              <rect
+                x="6"
+                y="14"
+                width="12"
+                height="7"
+                rx="1"
+              />
+            </svg>
+          </span>
+          <div class="brand-copy">
+            <strong>小学学习打印助手</strong>
+            <small>内容管理工作台</small>
+          </div>
+        </div>
+        <div class="auth-story-body">
+          <span class="story-pill"><i />内容治理 · 审核发布</span>
+          <h2>让每一份学习资料<br>都可追溯、可审核、可发布。</h2>
+          <p>从资料上传、解析校验到逐条审核与批次发布，在统一的工作台中完成内容质量与授权合规管理。</p>
+          <ul class="story-points">
+            <li>
+              <span><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              ><path d="M20 6 9 17l-5-5" /></svg></span>
+              支持 XLSX / CSV / DOCX / PDF 等格式解析
+            </li>
+            <li>
+              <span><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              ><path d="M20 6 9 17l-5-5" /></svg></span>
+              自动校验字段并定位错误行，先修正后入库
+            </li>
+            <li>
+              <span><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              ><path d="M20 6 9 17l-5-5" /></svg></span>
+              审核与发布全程留存审计记录，保障内容安全
+            </li>
+          </ul>
+        </div>
+        <div class="auth-story-foot">
+          内容来源与授权依据需经管理员确认后方可发布
+        </div>
+      </section>
+
+      <section class="auth-form-side">
+        <div class="auth-form-wrap">
+          <div class="auth-mobile-brand">
+            <span class="brand-mark">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M6 9V3h12v6" />
+                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                <rect
+                  x="6"
+                  y="14"
+                  width="12"
+                  height="7"
+                  rx="1"
+                />
+              </svg>
+            </span>
+            <div class="brand-copy">
+              <strong>小学学习打印助手</strong>
+              <small>内容管理工作台</small>
+            </div>
+          </div>
+          <h1>管理员登录</h1>
+          <p class="auth-sub">
+            登录后管理学习资料导入、审核与发布
+          </p>
+          <el-form
+            label-position="top"
+            @submit.prevent="submitLogin"
+          >
+            <el-form-item label="管理员账号">
+              <el-input
+                v-model="loginForm.username"
+                autocomplete="username"
+                placeholder="请输入管理员账号"
+                size="large"
+                @keyup.enter="submitLogin"
+              />
+            </el-form-item>
+            <el-form-item label="登录密码">
+              <el-input
+                v-model="loginForm.password"
+                type="password"
+                show-password
+                autocomplete="current-password"
+                placeholder="至少 12 个字符"
+                size="large"
+                @keyup.enter="submitLogin"
+              />
+            </el-form-item>
+            <el-button
+              type="primary"
+              size="large"
+              class="login-submit"
+              :loading="loginBusy"
+              @click="submitLogin"
+            >
+              登录管理工作台
+            </el-button>
+          </el-form>
+          <div class="auth-hint">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect
+                x="4"
+                y="11"
+                width="16"
+                height="10"
+                rx="2"
+              />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            <span>需要先启动后端并配置管理员账号。密码仅用于本次登录校验，不会保存在浏览器中。</span>
+          </div>
+        </div>
+        <div class="auth-copyright">
+          小学学习打印助手 · 安全内容管理入口
+        </div>
+      </section>
     </div>
   </div>
 
@@ -440,12 +646,35 @@ onMounted(() => {
   >
     <el-aside
       class="sidebar"
-      width="238px"
+      width="248px"
     >
       <div class="sidebar-brand">
-        <span class="brand-mark">练</span><div><strong>学习打印助手</strong><small>内容管理平台</small></div>
+        <span class="brand-mark">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M6 9V3h12v6" />
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+            <rect
+              x="6"
+              y="14"
+              width="12"
+              height="7"
+              rx="1"
+            />
+          </svg>
+        </span>
+        <div class="brand-copy">
+          <strong>学习打印助手</strong>
+          <small>内容管理平台</small>
+        </div>
       </div>
-      <div class="nav-caption">
+      <div class="sidebar-caption">
         工作空间
       </div>
       <el-menu
@@ -454,40 +683,163 @@ onMounted(() => {
         @select="handleMenuSelect"
       >
         <el-menu-item index="dashboard">
-          <span class="nav-icon">▦</span><span>工作台</span>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect
+              x="3"
+              y="3"
+              width="7"
+              height="7"
+              rx="1.5"
+            />
+            <rect
+              x="14"
+              y="3"
+              width="7"
+              height="7"
+              rx="1.5"
+            />
+            <rect
+              x="3"
+              y="14"
+              width="7"
+              height="7"
+              rx="1.5"
+            />
+            <rect
+              x="14"
+              y="14"
+              width="7"
+              height="7"
+              rx="1.5"
+            />
+          </svg>
+          <span>工作台</span>
         </el-menu-item>
         <el-menu-item index="imports">
-          <span class="nav-icon">⇧</span><span>资料导入</span>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M12 16V4" />
+            <path d="m7 9 5-5 5 5" />
+            <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+          </svg>
+          <span>资料导入</span>
         </el-menu-item>
         <el-menu-item index="review">
-          <span class="nav-icon">✓</span><span>导入审核</span><el-badge
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M9 11l3 3L22 4" />
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+          </svg>
+          <span>导入审核</span>
+          <span
             v-if="waitingCount"
-            :value="waitingCount"
-            class="nav-badge"
-          />
+            class="nav-count"
+          >{{ waitingCount }}</span>
         </el-menu-item>
       </el-menu>
-      <div class="sidebar-note">
-        <span class="status-dot" /> 后端 API 管理模式<br><small>审核和发布操作会写入审计记录</small>
+      <div class="sidebar-foot">
+        <div class="sidebar-foot-head">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+            <path d="m9 12 2 2 4-4" />
+          </svg>
+          合规提示
+        </div>
+        审核与发布操作会写入审计记录，发布前请确认资料来源与授权依据。
       </div>
     </el-aside>
 
     <el-container class="main-container">
       <el-header class="topbar">
         <div class="breadcrumb">
-          <span>管理工作台</span><b>/</b><strong>{{ pageTitle }}</strong>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect
+              x="3"
+              y="3"
+              width="7"
+              height="7"
+              rx="1.5"
+            />
+            <rect
+              x="14"
+              y="3"
+              width="7"
+              height="7"
+              rx="1.5"
+            />
+            <rect
+              x="3"
+              y="14"
+              width="7"
+              height="7"
+              rx="1.5"
+            />
+            <rect
+              x="14"
+              y="14"
+              width="7"
+              height="7"
+              rx="1.5"
+            />
+          </svg>
+          <span>管理工作台</span>
+          <b>/</b>
+          <strong>{{ pageTitle }}</strong>
         </div>
         <div class="account-area">
           <span
             class="api-indicator"
             :class="{ disconnected: !apiAvailable }"
-          ><i /> {{ apiAvailable ? 'API 已连接' : 'API 未连接' }}</span>
+          ><i />{{ apiAvailable ? 'API 已连接' : 'API 未连接' }}</span>
           <el-dropdown
             trigger="click"
             @command="handleAccountCommand"
           >
             <button class="account-button">
-              <span class="avatar">{{ (profile?.display_name || profile?.username || '管').slice(0, 1) }}</span><span class="account-name">{{ profile?.display_name || profile?.username || '管理员' }}<small>{{ profile?.role_code || 'admin' }}</small></span><span class="chevron">⌄</span>
+              <span class="avatar">{{ (profile?.display_name || profile?.username || '管').slice(0, 1) }}</span>
+              <span class="account-name">{{ profile?.display_name || profile?.username || '管理员' }}<small>{{ profile?.role_code || 'admin' }}</small></span>
+              <svg
+                class="account-chevron"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              ><path d="m6 9 6 6 6-6" /></svg>
             </button>
             <template #dropdown>
               <el-dropdown-menu>
@@ -503,78 +855,144 @@ onMounted(() => {
       <el-main class="main-content">
         <template v-if="activePage === 'dashboard'">
           <div class="page-heading">
-            <div>
-              <div class="eyebrow">
-                OVERVIEW
-              </div><h1>工作台</h1><p>查看导入任务状态，快速处理待审核资料。</p>
-            </div><el-button
-              type="primary"
-              @click="navigate('imports')"
-            >
-              ＋ 新建资料导入
-            </el-button>
+            <div class="page-title-group">
+              <h1>工作台</h1>
+              <p>查看导入任务状态，快速处理待审核资料。</p>
+            </div>
+            <div class="heading-actions">
+              <el-button
+                type="primary"
+                @click="navigate('imports')"
+              >
+                <svg
+                  class="btn-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                ><path d="M12 5v14M5 12h14" /></svg>
+                新建资料导入
+              </el-button>
+            </div>
           </div>
+
           <div class="stat-grid">
-            <el-card
-              class="stat-card"
-              shadow="never"
-            >
-              <div class="stat-label">
-                导入任务
-              </div><div class="stat-value">
+            <div class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label">导入任务</span>
+                <span class="stat-icon is-blue">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  ><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /><path d="M8 13h8M8 17h6" /></svg>
+                </span>
+              </div>
+              <div class="stat-value">
                 {{ jobs.length }}<small>个</small>
-              </div><div class="stat-foot">
+              </div>
+              <div class="stat-foot">
                 最近 100 条任务记录
-              </div><span class="stat-symbol blue">▤</span>
-            </el-card>
-            <el-card
-              class="stat-card"
-              shadow="never"
-            >
-              <div class="stat-label">
-                待审核批次
-              </div><div class="stat-value">
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label">待审核批次</span>
+                <span class="stat-icon is-amber">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  ><circle
+                    cx="12"
+                    cy="12"
+                    r="9"
+                  /><path d="M12 7v5l3 2" /></svg>
+                </span>
+              </div>
+              <div class="stat-value">
                 {{ waitingCount }}<small>个</small>
-              </div><div class="stat-foot">
+              </div>
+              <div class="stat-foot">
                 审核通过后方可发布
-              </div><span class="stat-symbol amber">◷</span>
-            </el-card>
-            <el-card
-              class="stat-card"
-              shadow="never"
-            >
-              <div class="stat-label">
-                已发布批次
-              </div><div class="stat-value">
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label">已发布批次</span>
+                <span class="stat-icon is-green">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  ><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><path d="m9 11 3 3L22 4" /></svg>
+                </span>
+              </div>
+              <div class="stat-value">
                 {{ publishedCount }}<small>个</small>
-              </div><div class="stat-foot">
+              </div>
+              <div class="stat-foot">
                 累计发布 {{ jobs.filter((job) => job.status === 'published').reduce((sum, job) => sum + job.total_rows, 0) }} 条记录
-              </div><span class="stat-symbol green">✓</span>
-            </el-card>
-            <el-card
-              class="stat-card"
-              shadow="never"
-            >
-              <div class="stat-label">
-                待修正记录
-              </div><div class="stat-value">
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label">待修正记录</span>
+                <span class="stat-icon is-red">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  ><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" /><path d="M12 9v4M12 17h.01" /></svg>
+                </span>
+              </div>
+              <div class="stat-value">
                 {{ errorRows }}<small>条</small>
-              </div><div class="stat-foot">
+              </div>
+              <div class="stat-foot">
                 所有批次共 {{ totalRows }} 条解析记录
-              </div><span class="stat-symbol red">!</span>
-            </el-card>
+              </div>
+            </div>
           </div>
+
           <el-card
             class="content-card"
             shadow="never"
           >
             <div class="section-heading">
-              <div><h2>最近导入任务</h2><p>数据来自后端导入任务，不含演示数据。</p></div><el-button
+              <div>
+                <h2>最近导入任务</h2>
+                <p>数据来自后端导入任务，不含演示数据。</p>
+              </div>
+              <el-button
                 text
                 type="primary"
                 :loading="jobsBusy"
                 @click="loadJobs"
               >
+                <svg
+                  class="btn-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                ><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
                 刷新
               </el-button>
             </div>
@@ -582,22 +1000,27 @@ onMounted(() => {
               v-loading="jobsBusy"
               :data="jobs.slice(0, 8)"
               empty-text="还没有导入任务，先上传一份资料吧。"
-              row-class-name="table-row"
             >
               <el-table-column
-                prop="filename"
                 label="文件名称"
-                min-width="190"
+                min-width="240"
               >
                 <template #default="scope">
                   <div class="file-cell">
-                    <span class="file-icon">DOC</span><div><strong>{{ scope.row.filename || `导入批次 #${scope.row.id}` }}</strong><small>{{ formatDate(scope.row.created_at) }}</small></div>
+                    <span
+                      class="file-badge"
+                      :class="`is-${fileExt(scope.row.filename).toLowerCase()}`"
+                    >{{ fileExt(scope.row.filename) }}</span>
+                    <div class="file-copy">
+                      <strong>{{ scope.row.filename || `导入批次 #${scope.row.id}` }}</strong>
+                      <small>{{ formatDate(scope.row.created_at) }}</small>
+                    </div>
                   </div>
                 </template>
               </el-table-column>
               <el-table-column
                 label="学科 / 年级"
-                min-width="120"
+                min-width="130"
               >
                 <template #default="scope">
                   {{ subjectName(scope.row.subject) }}<span
@@ -608,7 +1031,7 @@ onMounted(() => {
               </el-table-column>
               <el-table-column
                 label="解析记录"
-                width="130"
+                width="140"
               >
                 <template #default="scope">
                   <strong>{{ scope.row.valid_rows }}</strong><span class="muted"> / {{ scope.row.total_rows }} 有效</span>
@@ -616,27 +1039,25 @@ onMounted(() => {
               </el-table-column>
               <el-table-column
                 label="状态"
-                width="110"
+                width="120"
               >
                 <template #default="scope">
-                  <el-tag
-                    :type="statusType(scope.row.status)"
-                    effect="light"
-                    round
-                  >
-                    {{ statusName(scope.row.status) }}
-                  </el-tag>
+                  <span
+                    class="status-badge"
+                    :class="`is-${statusType(scope.row.status)}`"
+                  ><i />{{ statusName(scope.row.status) }}</span>
                 </template>
               </el-table-column>
               <el-table-column
                 label="操作"
-                width="100"
+                width="110"
                 align="right"
               >
                 <template #default="scope">
                   <el-button
                     link
                     type="primary"
+                    class="table-link"
                     @click="openJob(scope.row.id)"
                   >
                     查看审核
@@ -648,7 +1069,8 @@ onMounted(() => {
               v-if="!jobs.length && !jobsBusy"
               class="empty-action"
             >
-              <p>导入任务完成后，会显示在这里。</p><el-button
+              <p>导入任务完成后，会显示在这里。</p>
+              <el-button
                 type="primary"
                 plain
                 @click="navigate('imports')"
@@ -657,28 +1079,53 @@ onMounted(() => {
               </el-button>
             </div>
           </el-card>
+
           <div class="notice-strip">
-            <span class="notice-icon">i</span><span><strong>内容安全提醒</strong>　发布前请确认资料来源和授权依据。审核通过后，内容才会写入用户可用题库。</span>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            ><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /><path d="M12 8v4M12 16h.01" /></svg>
+            <span><strong>内容安全提醒</strong>：发布前请确认资料来源和授权依据。审核通过后，内容才会写入用户可用题库。</span>
           </div>
         </template>
 
         <template v-else-if="activePage === 'imports'">
           <div class="page-heading">
-            <div>
-              <div class="eyebrow">
-                CONTENT CENTER
-              </div><h1>资料导入</h1><p>上传结构化学习资料，系统校验后进入待审核区。</p>
-            </div><el-button @click="navigate('dashboard')">
-              返回工作台
-            </el-button>
+            <div class="page-title-group">
+              <h1>资料导入</h1>
+              <p>上传结构化学习资料，系统校验后进入待审核区。</p>
+            </div>
+            <div class="heading-actions">
+              <el-button @click="navigate('dashboard')">
+                <svg
+                  class="btn-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                ><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
+                返回工作台
+              </el-button>
+            </div>
           </div>
+
           <div class="import-layout">
             <el-card
               class="content-card import-form-card"
               shadow="never"
             >
               <div class="section-heading">
-                <div><h2>创建导入任务</h2><p>支持 CSV、TSV、TXT、XLSX、DOCX 和文本型 PDF。</p></div><span class="required-note">* 必填</span>
+                <div>
+                  <h2>创建导入任务</h2>
+                  <p>支持 CSV、TSV、TXT、XLSX、DOCX 和文本型 PDF。</p>
+                </div>
+                <span class="required-note">* 为必填项</span>
               </div>
               <el-form
                 label-position="top"
@@ -770,11 +1217,48 @@ onMounted(() => {
                   />
                 </el-form-item>
                 <div class="form-row">
-                  <el-form-item label="V1.1 标准模板">
-                    <el-button @click="downloadTemplate">下载当前学科模板</el-button>
+                  <el-form-item label="导入模板版本">
+                    <div class="template-controls">
+                      <el-select
+                        :model-value="importForm.templateVersion"
+                        class="full-width"
+                        @change="setTemplateVersion"
+                      >
+                        <el-option
+                          label="V1.2 三科统一模板（V2.0资料包）"
+                          value="v1.2"
+                        />
+                        <el-option
+                          label="V1.1 旧模板（兼容）"
+                          value="v1.1"
+                        />
+                      </el-select>
+                      <el-button
+                        plain
+                        @click="downloadTemplate"
+                      >
+                        <svg
+                          class="btn-icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        ><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></svg>
+                        下载模板
+                      </el-button>
+                    </div>
                   </el-form-item>
-                  <el-form-item label="重复内容策略">
-                    <el-switch v-model="importForm.replaceExisting" active-text="允许幂等替换" inactive-text="拒绝重复" />
+                  <el-form-item
+                    label="重复内容策略"
+                    class="switch-field"
+                  >
+                    <el-switch
+                      v-model="importForm.replaceExisting"
+                      active-text="允许幂等替换"
+                      inactive-text="拒绝重复"
+                    />
                   </el-form-item>
                 </div>
                 <el-form-item
@@ -783,137 +1267,232 @@ onMounted(() => {
                 >
                   <label
                     class="upload-box"
+                    :class="{ 'has-file': selectedFile }"
                     for="import-file"
-                  ><span class="upload-icon">⇧</span><strong>{{ selectedFile?.name || '点击选择文件' }}</strong><small>{{ selectedFile ? `${(selectedFile.size / 1024).toFixed(1)} KB · 已准备上传` : '支持 CSV / TSV / TXT / XLSX / DOCX / 文本型 PDF' }}</small><input
-                    id="import-file"
-                    type="file"
-                    accept=".csv,.tsv,.txt,.xlsx,.docx,.pdf"
-                    @change="handleFileChange"
-                  ></label>
+                  >
+                    <span class="upload-icon">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      ><path d="M12 13v8" /><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" /><path d="m8 17 4-4 4 4" /></svg>
+                    </span>
+                    <strong>{{ selectedFile?.name || '点击选择文件' }}</strong>
+                    <small>{{ selectedFile ? `${(selectedFile.size / 1024).toFixed(1)} KB · 已准备上传` : '支持 CSV / TSV / TXT / XLSX / DOCX / 文本型 PDF' }}</small>
+                    <input
+                      id="import-file"
+                      type="file"
+                      accept=".csv,.tsv,.txt,.xlsx,.docx,.pdf"
+                      @change="handleFileChange"
+                    >
+                  </label>
                 </el-form-item>
                 <div class="upload-warning">
-                  上传文件会发送至后端私有存储。请勿上传无授权的教材、教辅或试卷内容。
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  ><circle
+                    cx="12"
+                    cy="12"
+                    r="9"
+                  /><path d="M12 8v4M12 16h.01" /></svg>
+                  <span>上传文件会发送至后端私有存储。请勿上传无授权的教材、教辅或试卷内容。</span>
                 </div>
                 <div class="form-actions">
                   <el-button @click="resetImportForm">
                     清空表单
-                  </el-button><el-button
+                  </el-button>
+                  <el-button
                     type="primary"
                     :loading="importBusy"
                     @click="submitImport"
                   >
+                    <svg
+                      class="btn-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.9"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    ><path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>
                     上传并开始解析
                   </el-button>
                 </div>
               </el-form>
             </el-card>
+
             <el-card
               class="content-card guide-card"
               shadow="never"
             >
               <div class="section-heading">
-                <div><h2>导入流程</h2><p>每条资料都会先校验，再审核发布。</p></div>
+                <div>
+                  <h2>导入流程</h2>
+                  <p>每条资料都会先校验，再审核发布。</p>
+                </div>
               </div>
               <div class="guide-steps">
                 <div class="guide-step active">
-                  <span>01</span><div><strong>上传资料</strong><small>选择学科、来源及文件</small></div>
-                </div><div class="guide-line" /><div class="guide-step">
-                  <span>02</span><div><strong>检查解析</strong><small>查看字段和错误行</small></div>
-                </div><div class="guide-line" /><div class="guide-step">
-                  <span>03</span><div><strong>逐条审核</strong><small>通过或退回修正</small></div>
-                </div><div class="guide-line" /><div class="guide-step">
-                  <span>04</span><div><strong>发布入库</strong><small>所有记录通过后发布</small></div>
+                  <span>01</span>
+                  <div><strong>上传资料</strong><small>选择学科、来源及文件</small></div>
+                </div>
+                <div class="guide-line" />
+                <div class="guide-step">
+                  <span>02</span>
+                  <div><strong>检查解析</strong><small>查看字段和错误行</small></div>
+                </div>
+                <div class="guide-line" />
+                <div class="guide-step">
+                  <span>03</span>
+                  <div><strong>逐条审核</strong><small>通过或退回修正</small></div>
+                </div>
+                <div class="guide-line" />
+                <div class="guide-step">
+                  <span>04</span>
+                  <div><strong>发布入库</strong><small>所有记录通过后发布</small></div>
                 </div>
               </div>
-              <el-divider />
+              <div class="guide-divider" />
               <h3>文件字段要求</h3>
               <ul class="guide-list">
-                <li><strong>数学应用题</strong> Sheet：question_type、stem、answer 必填</li><li><strong>语文词条 / 古诗课文</strong> 使用独立 Sheet 与模板表头</li><li><strong>阅读理解</strong> 使用文章主记录关联 question_no 子题</li><li><strong>作文任务</strong> 使用 genre、title_or_prompt 与稿纸行数</li><li><strong>英语练习</strong> 使用 exercise_type、prompt、answer</li>
+                <li><strong>数学应用题</strong> Sheet：question_type、stem、answer 必填</li>
+                <li><strong>语文词条 / 古诗课文</strong> 使用独立 Sheet 与模板表头</li>
+                <li><strong>阅读理解</strong> 使用文章主记录关联 question_no 子题</li>
+                <li><strong>作文任务</strong> 使用 genre、title_or_prompt 与稿纸行数</li>
+                <li><strong>英语练习</strong> 使用 exercise_type、prompt、answer</li>
               </ul>
-              <el-alert
-                title="提醒"
-                description="每行必须具备对应学科的必填内容。解析错误行需先修正，且批次所有记录审核通过后才能发布。"
-                type="info"
-                :closable="false"
-                show-icon
-              />
+              <div class="guide-callout">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                ><circle
+                  cx="12"
+                  cy="12"
+                  r="9"
+                /><path d="M12 16v-4M12 8h.01" /></svg>
+                <span><strong>提醒：</strong>每行必须具备对应学科的必填内容。解析错误行需先修正，且批次所有记录审核通过后才能发布。</span>
+              </div>
             </el-card>
           </div>
+
           <el-card
             class="content-card jobs-card"
             shadow="never"
           >
             <div class="section-heading">
-              <div><h2>导入任务</h2><p>查看最近提交的资料及处理进度。</p></div><el-button
+              <div>
+                <h2>导入任务</h2>
+                <p>查看最近提交的资料及处理进度。</p>
+              </div>
+              <el-button
                 text
                 type="primary"
                 :loading="jobsBusy"
                 @click="loadJobs"
               >
+                <svg
+                  class="btn-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                ><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
                 刷新列表
               </el-button>
-            </div><el-table
+            </div>
+            <el-table
               v-loading="jobsBusy"
               :data="jobs"
               empty-text="暂无导入任务"
             >
               <el-table-column
-                prop="id"
                 label="任务号"
-                width="95"
+                width="86"
               >
                 <template #default="scope">
-                  #{{ scope.row.id }}
+                  <span class="muted">#{{ scope.row.id }}</span>
                 </template>
-              </el-table-column><el-table-column
-                prop="filename"
+              </el-table-column>
+              <el-table-column
                 label="文件名称"
-                min-width="180"
-              /><el-table-column
+                min-width="220"
+              >
+                <template #default="scope">
+                  <div class="file-cell">
+                    <span
+                      class="file-badge"
+                      :class="`is-${fileExt(scope.row.filename).toLowerCase()}`"
+                    >{{ fileExt(scope.row.filename) }}</span>
+                    <div class="file-copy">
+                      <strong>{{ scope.row.filename || '未命名文件' }}</strong>
+                      <small>{{ formatDate(scope.row.created_at) }}</small>
+                    </div>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column
                 label="学科"
-                width="100"
+                width="90"
               >
                 <template #default="scope">
                   {{ subjectName(scope.row.subject) }}
                 </template>
-              </el-table-column><el-table-column
+              </el-table-column>
+              <el-table-column
                 label="记录进度"
-                width="150"
+                width="140"
               >
                 <template #default="scope">
-                  {{ scope.row.valid_rows }} / {{ scope.row.total_rows }} 有效
+                  <strong>{{ scope.row.valid_rows }}</strong> <span class="muted">/ {{ scope.row.total_rows }} 有效</span>
                 </template>
-              </el-table-column><el-table-column
+              </el-table-column>
+              <el-table-column
                 label="状态"
-                width="115"
+                width="120"
               >
                 <template #default="scope">
-                  <el-tag
-                    :type="statusType(scope.row.status)"
-                    effect="light"
-                    round
-                  >
-                    {{ statusName(scope.row.status) }}
-                  </el-tag>
+                  <span
+                    class="status-badge"
+                    :class="`is-${statusType(scope.row.status)}`"
+                  ><i />{{ statusName(scope.row.status) }}</span>
                 </template>
-              </el-table-column><el-table-column
-                label="提交时间"
-                min-width="170"
-              >
-                <template #default="scope">
-                  {{ formatDate(scope.row.created_at) }}
-                </template>
-              </el-table-column><el-table-column
+              </el-table-column>
+              <el-table-column
                 label="操作"
-                width="100"
+                width="140"
+                fixed="right"
+                align="right"
               >
                 <template #default="scope">
                   <el-button
                     link
                     type="primary"
+                    class="table-link"
                     @click="openJob(scope.row.id)"
                   >
                     打开
+                  </el-button>
+                  <el-button
+                    link
+                    type="danger"
+                    class="table-link"
+                    @click="deleteImport(scope.row)"
+                  >
+                    删除
                   </el-button>
                 </template>
               </el-table-column>
@@ -923,48 +1502,82 @@ onMounted(() => {
 
         <template v-else>
           <div class="page-heading">
-            <div>
-              <div class="eyebrow">
-                REVIEW QUEUE
-              </div><h1>导入审核</h1><p>检查解析结果和校验问题，逐条审核后再发布。</p>
-            </div><div class="heading-actions">
+            <div class="page-title-group">
+              <h1>导入审核</h1>
+              <p>检查解析结果和校验问题，逐条审核后再发布。</p>
+            </div>
+            <div class="heading-actions">
               <el-button @click="loadJobs">
                 任务列表
-              </el-button><el-button
+              </el-button>
+              <el-button
                 type="primary"
-                plain
                 @click="navigate('imports')"
               >
-                ＋ 新建导入
+                <svg
+                  class="btn-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                ><path d="M12 5v14M5 12h14" /></svg>
+                新建导入
               </el-button>
             </div>
           </div>
+
           <el-card
             v-if="!activeJobId"
             class="content-card"
             shadow="never"
           >
             <div class="section-heading">
-              <div><h2>选择导入批次</h2><p>从任务列表打开一批资料开始审核。</p></div><el-button
+              <div>
+                <h2>选择导入批次</h2>
+                <p>从任务列表打开一批资料开始审核。</p>
+              </div>
+              <el-button
                 text
                 type="primary"
                 @click="loadJobs"
               >
+                <svg
+                  class="btn-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                ><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
                 刷新
               </el-button>
-            </div><el-table
+            </div>
+            <el-table
               v-loading="jobsBusy"
               :data="jobs"
               empty-text="没有可审核的导入任务"
             >
               <el-table-column
                 label="导入批次"
-                min-width="210"
+                min-width="230"
               >
                 <template #default="scope">
-                  <strong>#{{ scope.row.id }} · {{ scope.row.filename || '未命名文件' }}</strong>
+                  <div class="file-cell">
+                    <span
+                      class="file-badge"
+                      :class="`is-${fileExt(scope.row.filename).toLowerCase()}`"
+                    >{{ fileExt(scope.row.filename) }}</span>
+                    <div class="file-copy">
+                      <strong>#{{ scope.row.id }} · {{ scope.row.filename || '未命名文件' }}</strong>
+                      <small>{{ formatDate(scope.row.created_at) }}</small>
+                    </div>
+                  </div>
                 </template>
-              </el-table-column><el-table-column
+              </el-table-column>
+              <el-table-column
                 label="学科 / 年级"
                 width="140"
               >
@@ -974,34 +1587,36 @@ onMounted(() => {
                     class="muted"
                   > · {{ scope.row.grade }}年级</span>
                 </template>
-              </el-table-column><el-table-column
+              </el-table-column>
+              <el-table-column
                 label="记录数"
-                width="130"
+                width="150"
               >
                 <template #default="scope">
                   {{ scope.row.total_rows }} 条 <span class="muted">（错误 {{ scope.row.error_rows }}）</span>
                 </template>
-              </el-table-column><el-table-column
+              </el-table-column>
+              <el-table-column
                 label="状态"
-                width="110"
+                width="120"
               >
                 <template #default="scope">
-                  <el-tag
-                    :type="statusType(scope.row.status)"
-                    effect="light"
-                    round
-                  >
-                    {{ statusName(scope.row.status) }}
-                  </el-tag>
+                  <span
+                    class="status-badge"
+                    :class="`is-${statusType(scope.row.status)}`"
+                  ><i />{{ statusName(scope.row.status) }}</span>
                 </template>
-              </el-table-column><el-table-column
+              </el-table-column>
+              <el-table-column
                 label="操作"
-                width="100"
+                width="110"
+                align="right"
               >
                 <template #default="scope">
                   <el-button
                     link
                     type="primary"
+                    class="table-link"
                     @click="openJob(scope.row.id)"
                   >
                     审核批次
@@ -1010,6 +1625,7 @@ onMounted(() => {
               </el-table-column>
             </el-table>
           </el-card>
+
           <template v-else>
             <el-card
               v-loading="detailBusy"
@@ -1020,65 +1636,150 @@ onMounted(() => {
                 <div>
                   <div class="batch-kicker">
                     导入批次 #{{ activeJob?.id ?? activeJobId }}
-                  </div><h2>{{ jobs.find((job) => job.id === activeJobId)?.filename || '导入资料详情' }}</h2><p>{{ subjectName(jobs.find((job) => job.id === activeJobId)?.subject ?? null) }}　·　{{ formatDate(jobs.find((job) => job.id === activeJobId)?.created_at ?? null) }}</p>
-                </div><el-tag
-                  v-if="activeJob"
-                  :type="statusType(activeJob.status)"
-                  effect="light"
-                  round
-                  size="large"
-                >
-                  {{ statusName(activeJob.status) }}
-                </el-tag>
+                  </div>
+                  <div class="batch-title-row">
+                    <h2>{{ jobs.find((job) => job.id === activeJobId)?.filename || '导入资料详情' }}</h2>
+                    <span
+                      v-if="activeJob"
+                      class="status-badge"
+                      :class="`is-${statusType(activeJob.status)}`"
+                    ><i />{{ statusName(activeJob.status) }}</span>
+                  </div>
+                  <p class="batch-sub">
+                    {{ subjectName(jobs.find((job) => job.id === activeJobId)?.subject ?? null) }}　·　{{ formatDate(jobs.find((job) => job.id === activeJobId)?.created_at ?? null) }}
+                  </p>
+                </div>
+                <div class="heading-actions">
+                  <el-button
+                    v-if="activeJob"
+                    type="danger"
+                    plain
+                    @click="deleteImport(activeJob)"
+                  >
+                    删除此批次
+                  </el-button>
+                </div>
               </div>
+
               <div class="batch-metrics">
-                <div><span>总记录</span><strong>{{ activeJob?.total_rows ?? '—' }}</strong></div><div><span>有效记录</span><strong class="text-green">{{ activeJob?.valid_rows ?? '—' }}</strong></div><div><span>错误记录</span><strong class="text-red">{{ activeJob?.error_rows ?? '—' }}</strong></div><div><span>待审核</span><strong>{{ activeJob?.records?.filter((record) => record.review_status === 'pending').length ?? '—' }}</strong></div>
+                <div><span>总记录</span><strong>{{ activeJob?.total_rows ?? '—' }}</strong></div>
+                <div><span>有效记录</span><strong class="text-green">{{ activeJob?.valid_rows ?? '—' }}</strong></div>
+                <div><span>错误记录</span><strong class="text-red">{{ activeJob?.error_rows ?? '—' }}</strong></div>
+                <div><span>待审核</span><strong>{{ activeJob?.records?.length ? pendingReviewCount : '—' }}</strong></div>
               </div>
+
               <div class="review-toolbar">
-                <div><h3>解析记录</h3><span>通过或退回单条记录；错误记录需修改后重新审核。</span></div><el-button
-                  v-if="activeJob?.status === 'approved'"
-                  type="success"
-                  :loading="detailBusy"
-                  @click="publishJob"
-                >
-                  全部通过，发布到题库
-                </el-button><el-button
-                  v-else-if="activeJob?.status === 'published'"
-                  type="success"
-                  disabled
-                >
-                  该批次已发布
-                </el-button><el-button
-                  v-else
-                  text
-                  type="primary"
-                  :loading="detailBusy"
-                  @click="refreshActiveJob"
-                >
-                  刷新记录
-                </el-button>
+                <div>
+                  <h3>解析记录</h3>
+                  <p>可勾选多条记录批量审核；校验失败的记录需先修正。</p>
+                </div>
+                <div class="toolbar-actions">
+                  <div
+                    v-if="activeJob?.status !== 'published'"
+                    class="batch-review-actions"
+                  >
+                    <el-button
+                      type="success"
+                      :disabled="!selectedRecordIds.length"
+                      :loading="detailBusy"
+                      @click="submitBatchReview('approved')"
+                    >
+                      批量通过（{{ selectedRecordIds.length }}）
+                    </el-button>
+                    <el-button
+                      type="danger"
+                      plain
+                      :disabled="!selectedRecordIds.length"
+                      :loading="detailBusy"
+                      @click="submitBatchReview('rejected')"
+                    >
+                      批量退回
+                    </el-button>
+                  </div>
+                  <el-button
+                    v-if="activeJob?.status === 'approved'"
+                    type="success"
+                    :loading="detailBusy"
+                    @click="publishJob"
+                  >
+                    全部通过，发布到题库
+                  </el-button>
+                  <el-button
+                    v-else-if="activeJob?.status === 'published'"
+                    type="success"
+                    disabled
+                  >
+                    该批次已发布
+                  </el-button>
+                  <el-button
+                    v-else
+                    text
+                    type="primary"
+                    :loading="detailBusy"
+                    @click="refreshActiveJob"
+                  >
+                    <svg
+                      class="btn-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    ><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
+                    刷新记录
+                  </el-button>
+                </div>
               </div>
-              <el-alert
+
+              <div
                 v-if="activeJob?.status === 'approved'"
                 class="batch-alert"
-                title="该批次已全部审核通过，可以发布。"
-                type="success"
-                :closable="false"
-                show-icon
-              />
-              <el-alert
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                ><circle
+                  cx="12"
+                  cy="12"
+                  r="9"
+                /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></svg>
+                该批次已全部审核通过，可以发布到用户题库。
+              </div>
+              <div
                 v-if="activeJob?.status === 'published'"
                 class="batch-alert"
-                title="批次已发布，内容已进入对应学科资料表。"
-                type="success"
-                :closable="false"
-                show-icon
-              />
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                ><circle
+                  cx="12"
+                  cy="12"
+                  r="9"
+                /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></svg>
+                批次已发布，内容已进入对应学科资料表。
+              </div>
+
               <el-table
                 :data="activeJob?.records ?? []"
                 empty-text="该批次没有解析记录"
                 class="records-table"
+                @selection-change="handleReviewSelection"
               >
+                <el-table-column
+                  type="selection"
+                  width="48"
+                  :selectable="canSelectReviewRecord"
+                />
                 <el-table-column
                   prop="row_no"
                   label="行号"
@@ -1086,12 +1787,13 @@ onMounted(() => {
                 />
                 <el-table-column
                   label="资料内容"
-                  min-width="220"
+                  min-width="240"
                 >
                   <template #default="scope">
                     <div class="record-content">
                       {{ recordContent(scope.row) }}
-                    </div><div
+                    </div>
+                    <div
                       v-if="scope.row.normalized_payload.question_type || scope.row.normalized_payload.item_type"
                       class="record-meta"
                     >
@@ -1101,35 +1803,45 @@ onMounted(() => {
                 </el-table-column>
                 <el-table-column
                   label="校验结果"
-                  min-width="180"
+                  min-width="190"
                 >
                   <template #default="scope">
                     <span
                       v-if="scope.row.validation_errors.length"
                       class="validation-error"
-                    >{{ validationText(scope.row) }}</span><span
+                    >{{ validationText(scope.row) }}</span>
+                    <span
                       v-else
                       class="validation-ok"
-                    >✓ 校验通过</span>
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="13"
+                        height="13"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      ><path d="M20 6 9 17l-5-5" /></svg>
+                      校验通过
+                    </span>
                   </template>
                 </el-table-column>
                 <el-table-column
                   label="审核状态"
-                  width="110"
+                  width="120"
                 >
                   <template #default="scope">
-                    <el-tag
-                      :type="scope.row.review_status === 'approved' || scope.row.review_status === 'published' ? 'success' : scope.row.review_status === 'rejected' || scope.row.validation_errors.length ? 'danger' : 'warning'"
-                      effect="light"
-                      round
-                    >
-                      {{ reviewName(scope.row.review_status) }}
-                    </el-tag>
+                    <span
+                      class="status-badge"
+                      :class="`is-${reviewTone(scope.row)}`"
+                    ><i />{{ reviewName(scope.row.review_status) }}</span>
                   </template>
                 </el-table-column>
                 <el-table-column
                   label="操作"
-                  min-width="185"
+                  min-width="180"
                   fixed="right"
                 >
                   <template #default="scope">
@@ -1141,21 +1853,24 @@ onMounted(() => {
                         @click="openCorrection(scope.row)"
                       >
                         修正
-                      </el-button><el-button
+                      </el-button>
+                      <el-button
                         v-if="scope.row.review_status === 'pending' && !scope.row.validation_errors.length"
                         link
                         type="success"
                         @click="reviewRecord(scope.row, 'approved')"
                       >
                         通过
-                      </el-button><el-button
+                      </el-button>
+                      <el-button
                         v-if="scope.row.review_status === 'pending'"
                         link
                         type="danger"
                         @click="reviewRecord(scope.row, 'rejected')"
                       >
                         退回
-                      </el-button><span
+                      </el-button>
+                      <span
                         v-if="scope.row.review_status === 'published'"
                         class="muted"
                       >已入库</span>
@@ -1163,10 +1878,21 @@ onMounted(() => {
                   </template>
                 </el-table-column>
               </el-table>
+
               <div class="batch-footer">
                 <el-button @click="backToJobs">
+                  <svg
+                    class="btn-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  ><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
                   返回批次列表
-                </el-button><span>校验失败的行不能通过审核；发布操作不可重复执行。</span>
+                </el-button>
+                <span>校验失败的行不能通过审核；发布操作不可重复执行。</span>
               </div>
             </el-card>
           </template>
@@ -1193,7 +1919,8 @@ onMounted(() => {
     <template #footer>
       <el-button @click="correctionDialog = false">
         取消
-      </el-button><el-button
+      </el-button>
+      <el-button
         type="primary"
         @click="saveCorrection"
       >
@@ -1202,9 +1929,3 @@ onMounted(() => {
     </template>
   </el-dialog>
 </template>
-
-<style>
-:root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#243349;background:#f4f7fb;font-synthesis:none;text-rendering:optimizeLegibility}*{box-sizing:border-box}body{margin:0;min-width:320px;min-height:100vh;background:#f4f7fb}.login-page{position:relative;display:grid;min-height:100vh;place-items:center;overflow:hidden;padding:32px;background:linear-gradient(135deg,#edf4ff 0%,#f8faff 48%,#eef8f7 100%)}.login-decoration{position:absolute;border-radius:50%;filter:blur(1px);pointer-events:none}.decoration-one{width:480px;height:480px;right:-140px;top:-180px;background:#dceaff88}.decoration-two{width:370px;height:370px;left:-125px;bottom:-170px;background:#d7f0e788}.login-card{position:relative;width:min(100%,440px);padding:30px 32px 26px;border:1px solid #e8edf4;border-radius:18px;box-shadow:0 24px 70px #273d5c14}.login-card .el-card__body{padding:0}.login-brand,.sidebar-brand{display:flex;align-items:center;gap:12px}.brand-mark{display:grid;width:44px;height:44px;place-items:center;border-radius:13px;background:linear-gradient(145deg,#347bd6,#2767bd);color:white;font-size:20px;font-weight:800;box-shadow:0 7px 15px #3276ce35}.login-brand strong,.sidebar-brand strong{display:block;color:#23364e;font-size:15px}.login-brand small,.sidebar-brand small{display:block;margin-top:4px;color:#91a0b2;font-size:11px}.login-heading{margin:35px 0 23px}.login-heading h1{margin:0 0 8px;color:#22354d;font-size:25px;letter-spacing:.3px}.login-heading p,.page-heading p{margin:0;color:#8492a4;font-size:13px}.login-card .el-form-item{margin-bottom:20px}.login-card .el-form-item__label{padding-bottom:7px;color:#46566c;font-size:12px;font-weight:600}.login-submit{width:100%;margin-top:5px;border-radius:9px;font-weight:600;letter-spacing:1px}.login-tip{margin-top:19px;color:#99a5b4;font-size:11px;line-height:1.7;text-align:center}.login-footer{position:absolute;bottom:22px;color:#a6b0bd;font-size:11px}.login-footer span{padding:0 5px;color:#c7cfd8}.app-shell{min-height:100vh}.sidebar{position:fixed;z-index:5;top:0;bottom:0;left:0;display:flex;flex-direction:column;background:#182c45;color:#d7e2ee}.sidebar-brand{height:83px;padding:0 22px;border-bottom:1px solid #ffffff12}.sidebar-brand .brand-mark{width:37px;height:37px;border-radius:11px;background:#3779ce;font-size:17px}.sidebar-brand strong{color:#f5f8fc;font-size:13px}.sidebar-brand small{color:#8da2b9;font-size:10px}.nav-caption{padding:26px 22px 10px;color:#7890aa;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase}.side-menu{border:0;background:transparent}.side-menu .el-menu-item{height:46px;margin:3px 12px;padding:0 14px!important;border-radius:8px;color:#b8c7d7;font-size:13px}.side-menu .el-menu-item:hover{background:#ffffff0c;color:#fff}.side-menu .el-menu-item.is-active{background:#2b4d73;color:#fff}.nav-icon{display:inline-grid;width:24px;margin-right:8px;place-items:center;font-size:17px}.nav-badge{margin-left:auto}.nav-badge .el-badge__content{border:0;background:#e39a45}.sidebar-note{margin:auto 18px 22px;padding:13px 12px;border:1px solid #ffffff15;border-radius:9px;color:#9eb0c4;font-size:10px;line-height:1.8}.sidebar-note small{color:#7188a1}.status-dot{display:inline-block;width:7px;height:7px;margin:0 6px 1px 0;border-radius:50%;background:#48c48a;box-shadow:0 0 0 3px #48c48a20}.main-container{min-height:100vh;margin-left:238px}.topbar{position:sticky;z-index:4;top:0;display:flex;height:66px;align-items:center;justify-content:space-between;border-bottom:1px solid #e8edf3;background:#ffffffed;padding:0 34px;backdrop-filter:blur(12px)}.breadcrumb{display:flex;align-items:center;gap:11px;color:#91a0b0;font-size:12px}.breadcrumb b{color:#c5cdd7;font-weight:400}.breadcrumb strong{color:#35475e;font-size:12px}.account-area,.account-button{display:flex;align-items:center}.account-area{gap:24px}.api-indicator{display:flex;align-items:center;gap:7px;color:#7a8a9d;font-size:11px}.api-indicator i{width:7px;height:7px;border-radius:50%;background:#32b77d}.api-indicator.disconnected i{background:#db7772}.account-button{gap:9px;border:0;background:transparent;color:#36475c;cursor:pointer;text-align:left}.avatar{display:grid;width:31px;height:31px;place-items:center;border-radius:50%;background:#e5effb;color:#3777c5;font-size:13px;font-weight:700}.account-name{font-size:12px;font-weight:600}.account-name small{display:block;margin-top:3px;color:#a0aab6;font-size:10px;font-weight:400}.chevron{color:#9ba8b5}.main-content{width:min(100%,1500px);margin:0 auto;padding:29px 34px 42px}.page-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:23px}.page-heading h1{margin:5px 0 7px;color:#24364d;font-size:25px;letter-spacing:.2px}.eyebrow{color:#a1adbb;font-size:9px;font-weight:700;letter-spacing:1.8px}.page-heading .el-button{border-radius:8px}.stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:20px}.stat-card,.content-card{border:1px solid #e9eef4;border-radius:11px;background:#fff}.stat-card{position:relative;overflow:hidden;min-height:135px}.stat-card .el-card__body{position:relative;padding:17px 19px}.stat-label{color:#77879a;font-size:12px}.stat-value{margin-top:9px;color:#263a53;font-size:28px;font-weight:700;letter-spacing:-.7px}.stat-value small{margin-left:4px;color:#98a5b3;font-size:12px;font-weight:400}.stat-foot{margin-top:4px;color:#a0abb8;font-size:10px}.stat-symbol{position:absolute;top:19px;right:19px;display:grid;width:34px;height:34px;place-items:center;border-radius:10px;font-size:17px;font-weight:700}.stat-symbol.blue{background:#edf4ff;color:#4484d2}.stat-symbol.amber{background:#fff5e7;color:#d7963d}.stat-symbol.green{background:#eaf8f1;color:#3aaf7d}.stat-symbol.red{background:#fff0ef;color:#da7773}.content-card .el-card__body{padding:21px 22px}.section-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:17px}.section-heading h2{margin:0 0 6px;color:#2d3e53;font-size:15px}.section-heading p{margin:0;color:#9aa6b4;font-size:11px}.section-heading .el-button{font-size:12px}.el-table{--el-table-border-color:#edf0f4;--el-table-header-bg-color:#f8fafc;--el-table-header-text-color:#8794a4;--el-table-text-color:#4b5c70;font-size:12px}.el-table th.el-table__cell{height:42px;font-size:11px;font-weight:600}.el-table td.el-table__cell{height:54px}.el-table .cell{line-height:1.5}.file-cell{display:flex;align-items:center;gap:10px}.file-icon{display:grid;width:32px;height:35px;place-items:center;border-radius:7px;background:#eef4fd;color:#5584bf;font-size:8px;font-weight:800}.file-cell strong{display:block;max-width:230px;overflow:hidden;color:#3b4e64;font-size:12px;text-overflow:ellipsis;white-space:nowrap}.file-cell small{display:block;margin-top:4px;color:#a3adba;font-size:10px}.muted{color:#a3adba;font-size:11px}.empty-action{padding:12px 0 0;color:#97a3b1;font-size:12px;text-align:center}.notice-strip{display:flex;align-items:center;gap:10px;margin-top:16px;padding:13px 15px;border:1px solid #e5eef8;border-radius:9px;background:#f5f9fe;color:#7b8b9d;font-size:11px}.notice-strip strong{color:#4b6685}.notice-icon{display:grid;width:19px;height:19px;flex:none;place-items:center;border-radius:50%;background:#dfebf9;color:#5887bc;font-size:12px;font-weight:700}.import-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(270px,.8fr);align-items:start;gap:17px}.import-form-card .el-card__body{padding:22px 24px}.required-note{color:#b0a1a1;font-size:10px}.import-form .el-form-item{margin-bottom:15px}.import-form .el-form-item__label{padding-bottom:6px;color:#506178;font-size:11px;font-weight:600}.form-row{display:grid;grid-template-columns:1fr 1fr;gap:15px}.full-width{width:100%}.upload-box{display:flex;width:100%;min-height:135px;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:1px dashed #bfd0e4;border-radius:10px;background:#f9fbfe;color:#526b87;cursor:pointer;transition:.15s}.upload-box:hover{border-color:#5b91d1;background:#f3f8ff}.upload-box input{display:none}.upload-icon{display:grid;width:34px;height:34px;place-items:center;border-radius:10px;background:#e8f1fc;color:#4782c6;font-size:20px}.upload-box strong{max-width:90%;overflow:hidden;color:#48617e;font-size:12px;text-overflow:ellipsis;white-space:nowrap}.upload-box small{color:#9aa7b6;font-size:10px}.upload-warning{padding:10px 12px;border-radius:7px;background:#fff9ed;color:#a88955;font-size:10px;line-height:1.6}.form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.form-actions .el-button{border-radius:7px}.guide-card .el-card__body{padding:22px}.guide-steps{display:flex;flex-direction:column;align-items:stretch;margin:8px 0 18px}.guide-step{display:flex;align-items:center;gap:11px}.guide-step>span{display:grid;width:30px;height:30px;flex:none;place-items:center;border-radius:50%;background:#f0f3f7;color:#8694a4;font-size:9px;font-weight:700}.guide-step.active>span{background:#e7f1ff;color:#4280c5}.guide-step strong{display:block;color:#52647a;font-size:11px}.guide-step small{display:block;margin-top:3px;color:#a0abb7;font-size:10px}.guide-line{height:15px;margin:3px 0 3px 14px;border-left:1px dashed #d9e0e8}.guide-card h3{margin:4px 0 10px;color:#52647b;font-size:11px}.guide-list{margin:0 0 16px;padding-left:17px;color:#8593a2;font-size:10px;line-height:2}.guide-list strong{color:#64758a}.guide-card .el-alert{padding:9px 10px}.guide-card .el-alert__title,.guide-card .el-alert__description{font-size:10px}.jobs-card{margin-top:17px}.jobs-card .el-card__body{padding:20px 22px}.heading-actions{display:flex;gap:8px}.batch-card .el-card__body{padding:23px}.batch-header{display:flex;align-items:flex-start;justify-content:space-between;padding-bottom:18px;border-bottom:1px solid #eef1f5}.batch-kicker{color:#8d9aac;font-size:10px;letter-spacing:.4px}.batch-header h2{margin:7px 0;color:#2d4058;font-size:18px}.batch-header p{margin:0;color:#9ca8b5;font-size:11px}.batch-metrics{display:grid;grid-template-columns:repeat(4,1fr);margin:18px 0 21px;padding:15px 0;border:1px solid #edf1f5;border-radius:9px;background:#fafbfd}.batch-metrics>div{padding:0 18px;border-right:1px solid #edf1f5}.batch-metrics>div:last-child{border:0}.batch-metrics span{display:block;color:#95a1af;font-size:10px}.batch-metrics strong{display:block;margin-top:6px;color:#41546c;font-size:19px}.batch-metrics .text-green{color:#39a879}.batch-metrics .text-red{color:#d77770}.review-toolbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}.review-toolbar h3{margin:0 0 5px;color:#35475d;font-size:13px}.review-toolbar span{color:#99a5b1;font-size:10px}.review-toolbar .el-button{font-size:11px}.batch-alert{margin-bottom:12px}.records-table .record-content{max-height:70px;overflow:hidden;color:#43556a;line-height:1.6}.record-meta{margin-top:5px;color:#9aa6b5;font-size:10px}.validation-error{color:#cf6d64;font-size:10px;line-height:1.6}.validation-ok{color:#43a87c;font-size:10px}.row-actions{display:flex;align-items:center;gap:4px}.row-actions .el-button{padding:3px 2px;font-size:11px}.batch-footer{display:flex;align-items:center;justify-content:space-between;margin-top:17px;color:#a3adba;font-size:10px}.batch-footer .el-button{font-size:11px}.correction-caption{margin:-8px 0 12px;color:#8f9cac;font-size:11px}.json-editor textarea{font-family:Consolas,"SFMono-Regular",monospace;font-size:12px;line-height:1.6}
-@media(max-width:1100px){.main-content{padding-right:22px;padding-left:22px}.topbar{padding:0 22px}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.import-layout{grid-template-columns:1fr}.guide-card{order:-1}.guide-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.guide-line{display:none}.guide-step{align-items:flex-start;flex-direction:column}.guide-list{columns:2}}
-@media(max-width:700px){.sidebar{width:65px!important}.sidebar-brand{justify-content:center;padding:0}.sidebar-brand>div,.nav-caption,.side-menu .el-menu-item span:not(.nav-icon),.sidebar-note{display:none}.sidebar-brand .brand-mark{width:36px;height:36px}.side-menu .el-menu-item{justify-content:center;margin:5px 7px;padding:0!important}.nav-icon{margin:0}.nav-badge{display:none}.main-container{margin-left:65px}.topbar{height:58px;padding:0 13px}.breadcrumb{gap:6px;font-size:10px}.api-indicator{display:none}.account-area{gap:0}.account-name{display:none}.main-content{padding:21px 13px 30px}.page-heading{align-items:flex-start;gap:12px}.page-heading h1{font-size:21px}.page-heading p{max-width:240px;font-size:11px;line-height:1.6}.page-heading>.el-button,.heading-actions{flex:none}.heading-actions{flex-direction:column}.stat-grid{gap:9px}.stat-card{min-height:120px}.stat-card .el-card__body{padding:13px}.stat-value{font-size:24px}.stat-symbol{top:12px;right:12px;width:28px;height:28px}.content-card .el-card__body,.import-form-card .el-card__body{padding:16px 13px}.form-row{grid-template-columns:1fr;gap:0}.guide-steps{grid-template-columns:repeat(2,1fr)}.guide-list{columns:1}.batch-metrics{grid-template-columns:repeat(2,1fr);row-gap:14px}.batch-metrics>div:nth-child(2){border:0}.review-toolbar{align-items:flex-start;gap:10px;flex-direction:column}.batch-footer{align-items:flex-start;gap:10px;flex-direction:column}.login-card{padding:25px 22px}.login-page{padding:18px}}
-</style>

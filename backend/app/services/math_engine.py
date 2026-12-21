@@ -1,9 +1,11 @@
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 Operation = Literal["add", "subtract", "multiply", "divide"]
 CarryMode = Literal["unlimited", "mixed", "no_carry", "with_carry", "no_borrow", "with_borrow"]
+AddCarryMode = Literal["unlimited", "carry", "no_carry"]
+SubBorrowMode = Literal["unlimited", "borrow", "no_borrow"]
 DivisionMode = Literal["integer_only", "remainder_allowed"]
 
 
@@ -25,6 +27,8 @@ class MathConfig:
     operand_digits: tuple[int, ...] | None = None
     difficulty: Literal["basic", "intermediate", "advanced"] = "basic"
     carry_borrow: CarryMode = "mixed"
+    add_carry: AddCarryMode = "unlimited"
+    subtract_borrow: SubBorrowMode = "unlimited"
     division_mode: DivisionMode = "integer_only"
     result_range: tuple[int, int] | None = None
     deduplicate: bool = True
@@ -100,17 +104,43 @@ def _result_range(config: MathConfig) -> tuple[int, int]:
     return GRADE_RULES[config.grade]["result_range"]
 
 
-def _matches_carry_mode(operation: str, left: int, right: int, mode: CarryMode) -> bool:
+def _add_carry_mode(config: MathConfig) -> AddCarryMode:
+    if config.add_carry != "unlimited":
+        return config.add_carry
+    if config.carry_borrow == "no_carry":
+        return "no_carry"
+    if config.carry_borrow == "with_carry":
+        return "carry"
+    return "unlimited"
+
+
+def _sub_borrow_mode(config: MathConfig) -> SubBorrowMode:
+    if config.subtract_borrow != "unlimited":
+        return config.subtract_borrow
+    if config.carry_borrow == "no_borrow":
+        return "no_borrow"
+    if config.carry_borrow == "with_borrow":
+        return "borrow"
+    return "unlimited"
+
+
+def _matches_carry_mode(operation: str, left: int, right: int, mode: CarryMode, config: MathConfig | None = None) -> bool:
     if operation == "add":
-        if mode in ("no_carry",):
+        add_mode = _add_carry_mode(config) if config is not None else (
+            "no_carry" if mode == "no_carry" else ("carry" if mode == "with_carry" else "unlimited")
+        )
+        if add_mode == "no_carry":
             return not has_carry(left, right)
-        if mode in ("with_carry",):
+        if add_mode == "carry":
             return has_carry(left, right)
         return True
     if operation == "subtract":
-        if mode in ("no_borrow",):
+        sub_mode = _sub_borrow_mode(config) if config is not None else (
+            "no_borrow" if mode == "no_borrow" else ("borrow" if mode == "with_borrow" else "unlimited")
+        )
+        if sub_mode == "no_borrow":
             return not has_borrow(left, right)
-        if mode in ("with_borrow",):
+        if sub_mode == "borrow":
             return has_borrow(left, right)
         return True
     return True
@@ -127,7 +157,7 @@ def generate_question(operation: Operation, rng: random.Random, digits_options: 
         left = rng.randint(left_min, left_max)
         right = rng.randint(right_min, right_max)
         answer = left + right
-        if result_min <= answer <= result_max and _matches_carry_mode(operation, left, right, config.carry_borrow):
+        if result_min <= answer <= result_max and _matches_carry_mode(operation, left, right, config.carry_borrow, config):
             return Question(0, operation, left, right, answer)
 
     if operation == "subtract":
@@ -136,7 +166,7 @@ def generate_question(operation: Operation, rng: random.Random, digits_options: 
         if left < right:
             left, right = right, left
         answer = left - right
-        if answer >= 0 and result_min <= answer <= result_max and _matches_carry_mode(operation, left, right, config.carry_borrow):
+        if answer >= 0 and result_min <= answer <= result_max and _matches_carry_mode(operation, left, right, config.carry_borrow, config):
             return Question(0, operation, left, right, answer)
 
     if operation == "multiply":
@@ -148,14 +178,73 @@ def generate_question(operation: Operation, rng: random.Random, digits_options: 
 
     if operation == "divide":
         right = rng.randint(right_min, right_max)
-        quotient = rng.randint(1, max(1, left_max))
+        if right == 0:
+            return None
+        # Pick the quotient inside the feasible interval so that left stays
+        # within the operand digit range instead of rejecting on random draws.
+        quotient_min = max(1, result_min)
+        quotient_max = min(left_max // right, result_max)
+        if quotient_max < quotient_min:
+            return None
+        quotient = rng.randint(quotient_min, quotient_max)
         left = quotient * right
         remainder = 0
         if config.division_mode == "remainder_allowed":
-            remainder = rng.randint(0, right - 1)
-            left = quotient * right + remainder
+            room = left_max - left
+            if room > 0:
+                remainder = rng.randint(0, min(right - 1, room))
+                left += remainder
         if right != 0 and result_min <= quotient <= result_max and left <= left_max:
             return Question(0, operation, left, right, quotient, remainder)
+    return None
+
+
+def _expanded_result_range(config: MathConfig, operation: str) -> tuple[int, int] | None:
+    """Return a digit-feasible result range when the grade cap is the blocker.
+
+    The mini program lets the user pick any operand digit width; a grade-level
+    cap (for example grade 1 products within 100) can make that choice
+    impossible. Only widen when the caller did not pass an explicit range.
+    """
+    if config.result_range:
+        return None
+    digits = normalize_digits(config)
+    max_operand = (10 ** max(digits)) - 1
+    if operation == "add":
+        operation_max = max_operand * 2
+    elif operation == "multiply":
+        operation_max = max_operand * max_operand
+    else:
+        operation_max = max_operand
+    grade_min, grade_max = GRADE_RULES[config.grade]["result_range"]
+    high = max(operation_max, grade_max)
+    return (grade_min, high)
+
+
+def _carry_relaxed(config: MathConfig) -> MathConfig:
+    return replace(config, add_carry="unlimited", subtract_borrow="unlimited", carry_borrow="mixed")
+
+
+def _try_generate(
+    operation: Operation,
+    rng: random.Random,
+    digits: tuple[int, ...],
+    cfg: MathConfig,
+    seen: set[tuple],
+    *,
+    dedupe: bool,
+    attempts: int,
+) -> Question | None:
+    for _ in range(attempts):
+        candidate = generate_question(operation, rng, digits, cfg)
+        if candidate is None:
+            continue
+        key = (candidate.operation, candidate.left, candidate.right)
+        if dedupe and key in seen:
+            continue
+        if dedupe:
+            seen.add(key)
+        return candidate
     return None
 
 
@@ -173,25 +262,58 @@ def generate_math(config: MathConfig) -> list[Question] | GenerationFailure:
     rng = random.Random(config.seed)
     questions: list[Question] = []
     seen: set[tuple] = set()
-    max_attempts = max(5000, config.count * 500)
 
-    for _ in range(max_attempts):
-        if len(questions) >= config.count:
-            break
-        operation = rng.choice(config.operations)
-        question = generate_question(operation, rng, digits, config)
-        if question is None:
-            continue
-        key = (question.operation, question.left, question.right)
-        if config.deduplicate and key in seen:
-            continue
-        seen.add(key)
-        questions.append(Question(len(questions) + 1, question.operation, question.left, question.right, question.answer, question.remainder))
+    # Balanced operation assignment: every selected operation appears floor/ceil
+    # (count / operation_count) times, then the sequence is shuffled so that
+    # different operation types are evenly mixed through the worksheet.
+    operations = list(dict.fromkeys(config.operations))
+    sequence: list[str] = []
+    while len(sequence) < config.count:
+        round_ops = operations[:]
+        rng.shuffle(round_ops)
+        sequence.extend(round_ops)
+    sequence = sequence[: config.count]
+    rng.shuffle(sequence)
 
-    if len(questions) != config.count:
-        return GenerationFailure(
-            "NO_VALID_QUESTIONS",
-            "当前规则组合无法生成足量题目，请放宽数字位数、进退位、结果范围或减少题量。",
+    attempts_per_strategy = 300
+    for slot_index, operation in enumerate(sequence):
+        expanded_range = _expanded_result_range(config, operation)
+        relaxed = _carry_relaxed(config)
+        # Progressive relaxation: keep the user's constraints whenever the pool
+        # is large enough; widen the grade result cap or allow repeats only when
+        # the requested rule combination cannot fill the requested count.
+        strategies: list[tuple[MathConfig, bool]] = [(config, True)]
+        if expanded_range is not None:
+            strategies.append((replace(config, result_range=expanded_range), True))
+        strategies.append((config, False))
+        strategies.append((relaxed, True))
+        if expanded_range is not None:
+            strategies.append((replace(relaxed, result_range=expanded_range), True))
+        strategies.append((relaxed, False))
+        if expanded_range is not None:
+            strategies.append((replace(relaxed, result_range=expanded_range), False))
+
+        found: Question | None = None
+        for cfg, want_dedupe in strategies:
+            use_dedupe = bool(config.deduplicate and want_dedupe)
+            found = _try_generate(
+                operation,
+                rng,
+                digits,
+                cfg,
+                seen,
+                dedupe=use_dedupe,
+                attempts=attempts_per_strategy,
+            )
+            if found is not None:
+                break
+        if found is None:
+            return GenerationFailure(
+                "NO_VALID_QUESTIONS",
+                "当前规则组合无法生成足量题目，请放宽数字位数、进退位、结果范围或减少题量。",
+            )
+        questions.append(
+            Question(slot_index + 1, found.operation, found.left, found.right, found.answer, found.remainder)
         )
 
     # Validate answers from the same question object to prevent answer drift.

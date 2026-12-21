@@ -1,68 +1,184 @@
-<view class="page">
-  <view class="hero">
-    <text class="eyebrow">学习工具 · 语文</text>
-    <text class="title">语文练习</text>
-    <text class="subtitle">练习内容仅取自后台审核并发布的资料，不会自动编造题目。</text>
+<view class="page sub-page chinese-page">
+  <app-header title="语文练习" />
+
+  <view class="page-body">
+    <view class="filter-bar">
+      <picker class="filter-picker" mode="selector" range="{{gradeOptions}}" value="{{gradeIndex}}" bindchange="onGradeChange">
+        <view class="filter-pill">
+          <text class="filter-key">年级</text>
+          <text class="filter-val">{{gradeLabel}}</text>
+          <view class="mini-caret"></view>
+        </view>
+      </picker>
+      <picker class="filter-picker" mode="selector" range="{{semesterLabels}}" value="{{semesterIndex}}" bindchange="onSemesterChange">
+        <view class="filter-pill">
+          <text class="filter-key">册次</text>
+          <text class="filter-val">{{semesterLabels[semesterIndex]}}</text>
+          <view class="mini-caret"></view>
+        </view>
+      </picker>
+      <picker class="filter-picker is-last" mode="selector" range="{{unitLabels}}" value="{{unitIndex}}" bindchange="onUnitChange">
+        <view class="filter-pill is-last">
+          <text class="filter-key">单元</text>
+          <text class="filter-val">{{unitLabels[unitIndex]}}</text>
+          <view class="mini-caret"></view>
+        </view>
+      </picker>
+    </view>
+
+    <view class="service-line {{serviceAvailable ? 'is-online' : ''}}" bindtap="checkBackend">
+      <view class="service-dot"></view>
+      <text>{{serviceStatus}}</text>
+      <text class="service-retry">重新检测</text>
+    </view>
+
+    <view class="mode-card {{activeGroup === 'word_study' ? 'is-active' : ''}}" hover-class="mode-card--hover" bindtap="selectGroupWord">
+      <view class="mode-icon mode-icon--orange">字</view>
+      <view class="mode-copy">
+        <text class="mode-title">字词练习</text>
+        <text class="mode-desc">生字、词语、听写</text>
+      </view>
+      <view class="mode-arrow"></view>
+    </view>
+
+    <view class="mode-card" hover-class="mode-card--hover" bindtap="openReading">
+      <view class="mode-icon mode-icon--green">阅</view>
+      <view class="mode-copy">
+        <text class="mode-title">阅读理解</text>
+        <text class="mode-desc">课内阅读 · 课外阅读</text>
+      </view>
+      <view class="mode-arrow"></view>
+    </view>
+
+    <view class="mode-card" hover-class="mode-card--hover" bindtap="openWriting">
+      <view class="mode-icon mode-icon--purple">写</view>
+      <view class="mode-copy">
+        <text class="mode-title">作文写作</text>
+        <text class="mode-desc">看图写话 · 作文</text>
+      </view>
+      <view class="mode-arrow"></view>
+    </view>
+
+    <view class="mode-card {{activeGroup === 'poem_group' ? 'is-active' : ''}}" hover-class="mode-card--hover" bindtap="selectGroupPoem">
+      <view class="mode-icon mode-icon--blue-soft">诗</view>
+      <view class="mode-copy">
+        <text class="mode-title">古诗文</text>
+        <text class="mode-desc">古诗 · 课文</text>
+      </view>
+      <view class="mode-arrow"></view>
+    </view>
+
+    <view class="panel-card">
+      <text class="panel-title">{{activeGroup === 'word_study' ? '字词条件' : '古诗文条件'}}</text>
+
+      <view wx:if="{{activeGroup === 'word_study'}}" class="field-block">
+        <text class="field-key">字词类型：</text>
+        <view class="chip-row">
+          <view
+            wx:for="{{wordTypes}}"
+            wx:key="code"
+            class="check-chip {{selectedType === item.code ? 'is-active' : ''}}"
+            data-code="{{item.code}}"
+            bindtap="selectTypeChip"
+          >{{item.label}}</view>
+        </view>
+        <block wx:if="{{selectedType === 'character'}}">
+          <text class="field-key field-key--sub">生字类别：</text>
+          <view class="chip-row">
+            <view
+              wx:for="{{categoryOptions}}"
+              wx:key="code"
+              class="check-chip {{selectedCategory === item.code ? 'is-active' : ''}}"
+              data-code="{{item.code}}"
+              bindtap="selectCategory"
+            >{{item.label}}</view>
+          </view>
+        </block>
+      </view>
+
+      <view wx:else class="field-block">
+        <text class="field-key">古诗文类型：</text>
+        <view class="chip-row">
+          <view
+            wx:for="{{poemTypes}}"
+            wx:key="code"
+            class="check-chip {{selectedType === item.code ? 'is-active' : ''}}"
+            data-code="{{item.code}}"
+            bindtap="selectTypeChip"
+          >{{item.label}}</view>
+        </view>
+      </view>
+
+      <view wx:if="{{activeGroup === 'word_study'}}" class="qty-row">
+        <text class="qty-label">多少遍：</text>
+        <view class="stepper">
+          <view class="stepper-btn {{repetitions > 1 ? '' : 'is-disabled'}}" data-delta="-1" bindtap="changeRepetitions">-</view>
+          <text class="stepper-value">{{repetitions}}</text>
+          <view class="stepper-btn {{repetitions >= maxRepetitions ? 'is-disabled' : ''}}" data-delta="1" bindtap="changeRepetitions">+</view>
+        </view>
+        <text class="qty-hint">每个字词书写 {{repetitions}} 遍</text>
+      </view>
+
+      <view class="switch-line">
+        <view class="switch-copy">
+          <text class="switch-name">PDF 附参考内容</text>
+          <text class="switch-desc">练习页留空，参考内容另起一页</text>
+        </view>
+        <switch checked="{{includeAnswerSheet}}" color="#2f7cf6" bindchange="onAnswerSheetChange" />
+      </view>
+    </view>
+
+    <view wx:if="{{emptyResult}}" class="empty-card">
+      <view class="empty-icon">!</view>
+      <text class="empty-title">当前筛选条件暂无可用资料</text>
+      <text class="empty-copy">请在管理后台导入有授权依据的语文资料，完成审核并发布后再试。当前不会用虚构内容填充练习。</text>
+    </view>
+
+    <view wx:if="{{hasItems}}" class="card preview-card">
+      <view class="card-head">
+        <view>
+          <text class="card-title">资料预览</text>
+          <text class="card-caption">共找到 {{totalAvailable}} 条，已读取 {{items.length}} 条{{activeGroup === 'word_study' ? '，每条 ' + repetitions + ' 遍' : ''}}</text>
+        </view>
+        <button class="btn-chip" loading="{{exporting}}" disabled="{{exporting}}" bindtap="createPdf">
+          {{exporting ? '生成中' : '导出 PDF'}}
+        </button>
+      </view>
+
+      <view
+        wx:for="{{items}}"
+        wx:key="id"
+        class="inline-list-item {{index === items.length - 1 ? 'is-last' : ''}}"
+      >
+        <view class="inline-item-head">
+          <text class="inline-item-title">{{item.title || item.lesson_name || typeOptions[typeIndex]}}</text>
+          <text class="inline-item-number">{{index + 1}}</text>
+        </view>
+        <text class="inline-item-content">{{item.content}}</text>
+        <view wx:if="{{item.pinyin}}" class="inline-detail-row">
+          <text class="inline-detail-label">拼音</text>
+          <text class="inline-detail-value">{{item.pinyin}}</text>
+        </view>
+        <view wx:if="{{item.character_category || item.radical || item.stroke_count}}" class="inline-detail-row">
+          <text class="inline-detail-label">字形</text>
+          <text class="inline-detail-value">{{item.character_category === 'category_1' ? '一类字' : item.character_category === 'category_2' ? '二类字' : item.character_category || ''}}{{item.radical ? ' · 部首 ' + item.radical : ''}}{{item.stroke_count ? ' · ' + item.stroke_count + ' 画' : ''}}{{item.structure ? ' · ' + item.structure : ''}}</text>
+        </view>
+        <view wx:if="{{item.annotation}}" class="inline-detail-row">
+          <text class="inline-detail-label">注释</text>
+          <text class="inline-detail-value">{{item.annotation}}</text>
+        </view>
+        <view wx:if="{{item.source_label || item.source_note}}" class="inline-detail-row">
+          <text class="inline-detail-label">来源</text>
+          <text class="inline-detail-value">{{item.source_label}}{{item.source_note ? ' · ' + item.source_note : ''}}</text>
+        </view>
+      </view>
+    </view>
   </view>
 
-  <view class="service-status {{serviceAvailable ? 'online' : 'offline'}}" bindtap="checkBackend">
-    <view class="status-indicator"></view>
-    <text>{{serviceStatus}}</text>
-    <text class="status-retry">点此重试</text>
-  </view>
-
-  <view class="settings-card">
-    <text class="section-title">练习设置</text>
-    <view class="setting-row">
-      <text class="setting-label">年级</text>
-      <picker mode="selector" range="{{gradeOptions}}" value="{{gradeIndex}}" bindchange="onGradeChange">
-        <view class="picker-value">{{gradeLabel}} <text class="chevron">›</text></view>
-      </picker>
-    </view>
-    <view class="setting-row">
-      <text class="setting-label">资料类型</text>
-      <picker mode="selector" range="{{typeOptions}}" value="{{typeIndex}}" bindchange="onTypeChange">
-        <view class="picker-value">{{typeOptions[typeIndex]}} <text class="chevron">›</text></view>
-      </picker>
-    </view>
-    <view class="setting-row">
-      <text class="setting-label">资料数量</text>
-      <picker mode="selector" range="{{countOptions}}" value="{{countIndex}}" bindchange="onCountChange">
-        <view class="picker-value">{{countOptions[countIndex]}} <text class="chevron">›</text></view>
-      </picker>
-    </view>
-    <view class="answer-row">
-      <view><text class="setting-label">PDF 附参考内容</text><text class="answer-note">练习页留空，参考内容另起一页</text></view>
-      <switch checked="{{includeAnswerSheet}}" color="#8878ca" bindchange="onAnswerSheetChange" />
-    </view>
-    <button class="primary action-button" loading="{{loading}}" disabled="{{loading}}" bindtap="generatePractice">
-      {{loading ? '正在读取资料…' : '加载已发布资料'}}
+  <view class="action-dock">
+    <button class="btn-primary" loading="{{loading}}" disabled="{{loading}}" bindtap="previewPractice">
+      <view class="btn-glyph">印</view>
+      <text>{{loading ? '正在读取资料…' : '预览打印'}}</text>
     </button>
   </view>
-
-  <view wx:if="{{emptyResult}}" class="empty-card">
-    <text class="empty-title">当前筛选条件暂时没有可用资料</text>
-    <text class="empty-copy">请在管理后台导入有授权依据的语文资料，完成审核并发布后再试。当前不会用虚构内容填充练习。</text>
-  </view>
-
-  <view wx:if="{{hasItems}}" class="preview-card">
-    <view class="preview-heading">
-      <view><text class="section-title">资料预览</text><text class="preview-note">共找到 {{totalAvailable}} 条，已选 {{items.length}} 条</text></view>
-      <button class="small-button" loading="{{exporting}}" disabled="{{exporting}}" bindtap="createPdf">{{exporting ? '生成中' : '导出 PDF'}}</button>
-    </view>
-    <view wx:for="{{items}}" wx:key="id" class="item-card">
-      <view class="item-heading">
-        <text class="item-title">{{item.title || item.lesson_name || typeOptions[typeIndex]}}</text>
-        <text class="item-number">{{index + 1}}</text>
-      </view>
-      <text class="item-content">{{item.content}}</text>
-      <text wx:if="{{item.pinyin}}" class="item-detail">拼音：{{item.pinyin}}</text>
-      <text wx:if="{{item.annotation}}" class="item-detail">注释：{{item.annotation}}</text>
-    </view>
-  </view>
-
-  <button class="back-button" bindtap="openReading">阅读理解练习</button>
-  <button class="back-button" bindtap="openWriting">作文任务与稿纸</button>
-  <button class="back-button" bindtap="openMath">去做数学口算</button>
-  <button class="back-button secondary" bindtap="goBack">返回上一页</button>
 </view>

@@ -1,28 +1,77 @@
-<view class="page">
-  <view class="hero">
-    <view class="brand-mark">学</view>
-    <text class="eyebrow">每天一点练习，让学习更轻松</text>
-    <text class="title">小学学习打印助手</text>
-    <text class="subtitle">快速生成适合 A4 打印的家庭练习</text>
-    <button class="primary start" bindtap="openMath">开始数学口算 <text class="button-arrow">→</text></button>
+<view class="page home-page">
+  <view class="home-hero">
+    <view style="height:{{statusBarHeight}}px;"></view>
+    <view class="home-nav" style="height:{{navBarHeight}}px;">
+      <view class="brand-logo">学</view>
+      <view class="brand-copy">
+        <text class="brand-title">小学学习打印助手</text>
+        <text class="brand-sub">专业 · 高效 · 便捷</text>
+      </view>
+    </view>
+
+    <view class="banner">
+      <view class="banner-copy">
+        <text class="banner-title">让学习更高效</text>
+        <text class="banner-title">让打印更简单</text>
+        <text class="banner-sub">已审核发布资料 · 按年级组卷打印</text>
+      </view>
+      <view class="banner-art">
+        <view class="art-cap"></view>
+        <view class="art-sheet">
+          <text class="art-sheet-label">A4</text>
+          <view class="art-line"></view>
+          <view class="art-line short"></view>
+          <view class="art-line"></view>
+        </view>
+        <view class="art-book art-book--top"></view>
+        <view class="art-book art-book--mid"></view>
+        <view class="art-book art-book--bottom"></view>
+      </view>
+    </view>
   </view>
 
-  <view class="section-heading"><text>练习工具</text><text class="section-note">V1.0</text></view>
-  <view class="tool-card active-card" bindtap="openMath">
-    <view class="tool-icon math-icon">＋</view>
-    <view class="tool-copy"><text class="tool-title">数学口算</text><text class="tool-desc">自选年级、运算和题目数量</text></view>
-    <text class="tool-arrow">›</text>
-  </view>
-  <view class="tool-card active-card" bindtap="openChinese">
-    <view class="tool-icon other-icon">文</view>
-    <view class="tool-copy"><text class="tool-title">语文练习</text><text class="tool-desc">按年级练习已审核发布的语文资料</text></view>
-    <text class="tool-arrow">›</text>
-  </view>
-  <view class="tool-card active-card" bindtap="openEnglish">
-    <view class="tool-icon english-icon">A</view>
-    <view class="tool-copy"><text class="tool-title">英语练习</text><text class="tool-desc">按年级练习已审核发布的英语资料</text></view>
-    <text class="tool-arrow">›</text>
+  <view class="home-body">
+    <view class="subject-grid">
+      <view class="subject-card" hover-class="subject-card--hover" bindtap="openMath">
+        <view class="subject-icon subject-icon--math">数</view>
+        <text class="subject-name">数学</text>
+        <text class="subject-desc">同步练习</text>
+      </view>
+      <view class="subject-card" hover-class="subject-card--hover" bindtap="openChinese">
+        <view class="subject-icon subject-icon--chinese">文</view>
+        <text class="subject-name">语文</text>
+        <text class="subject-desc">阅读写作</text>
+      </view>
+      <view class="subject-card" hover-class="subject-card--hover" bindtap="openEnglish">
+        <view class="subject-icon subject-icon--english">英</view>
+        <text class="subject-name">英语</text>
+        <text class="subject-desc">听说读写</text>
+      </view>
+    </view>
+
+    <view class="home-section">
+      <text class="home-section-title">常用功能</text>
+      <view class="home-section-more" bindtap="openAssembly">
+        <text>更多</text>
+        <view class="section-arrow"></view>
+      </view>
+    </view>
+
+    <view class="feature-card" hover-class="feature-card--hover" bindtap="openAssembly">
+      <view class="feature-icon">卷</view>
+      <view class="feature-copy">
+        <text class="feature-title">智能组卷</text>
+        <text class="feature-desc">按学科与题型设置数量，快速生成打印练习</text>
+      </view>
+      <view class="mode-arrow"></view>
+    </view>
+
+    <view class="home-tags">
+      <view class="home-tag">A4 友好排版</view>
+      <view class="home-tag">答案可另页</view>
+      <view class="home-tag">已审核资料</view>
+    </view>
   </view>
 
-  <view class="home-note"><text class="note-dot"></text><text>练习即时生成，支持预览并导出打印 PDF</text></view>
+  <bottom-nav active="home" />
 </view>

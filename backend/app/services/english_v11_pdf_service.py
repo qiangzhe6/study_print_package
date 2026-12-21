@@ -22,6 +22,47 @@ def _wrap(text: str, font_name: str, font_size: int, max_width: float) -> list[s
     return lines
 
 
+def draw_english_exercise_body(doc, items: list[dict]) -> None:
+    """Draw grammar/sentence exercises into an existing flowing document."""
+    width, _height = A4
+    margin = 42
+    content_width = width - 2 * margin
+    pdf = doc.pdf
+    font_name = doc.font
+    for index, item in enumerate(items, start=1):
+        lines = _wrap(f"{index}. {item.get('prompt') or ''}", font_name, 11, content_width)
+        doc.ensure_space(len(lines) * 18 + 42)
+        for line in lines:
+            pdf.setFont(font_name, 11)
+            pdf.setFillColorRGB(0, 0, 0)
+            pdf.drawString(margin, doc.y, line)
+            doc.y -= 18
+        pdf.setStrokeColorRGB(0.75, 0.75, 0.75)
+        pdf.setLineWidth(0.6)
+        pdf.line(margin + 14, doc.y - 8, width - margin, doc.y - 8)
+        doc.y -= 38
+
+
+def draw_english_exercise_answers(doc, items: list[dict]) -> None:
+    """Draw grammar/sentence answers into an existing flowing document."""
+    width, _height = A4
+    margin = 42
+    content_width = width - 2 * margin
+    pdf = doc.pdf
+    font_name = doc.font
+    for index, item in enumerate(items, start=1):
+        lines = _wrap(f"{index}. {item.get('answer') or ''}", font_name, 11, content_width)
+        if item.get("explanation"):
+            lines.extend(_wrap(f"解析：{item['explanation']}", font_name, 10, content_width))
+        doc.ensure_space(len(lines) * 18 + 18)
+        for line in lines:
+            pdf.setFont(font_name, 10 if line.startswith("解析：") else 11)
+            pdf.setFillColorRGB(0, 0, 0)
+            pdf.drawString(margin, doc.y, line)
+            doc.y -= 18
+        doc.y -= 12
+
+
 def render_english_exercise_pdf(items: list[dict], grade: str, include_answer_sheet: bool = True) -> bytes:
     font_name = _register_font()
     buffer = BytesIO()

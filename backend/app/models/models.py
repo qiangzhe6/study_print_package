@@ -183,6 +183,12 @@ class ChineseItem(Base):
     content: Mapped[str] = mapped_column(Text)
     pinyin: Mapped[str | None] = mapped_column(Text)
     annotation: Mapped[str | None] = mapped_column(Text)
+    character_category: Mapped[str | None] = mapped_column(String(20))
+    radical: Mapped[str | None] = mapped_column(String(40))
+    stroke_count: Mapped[int | None] = mapped_column(Integer)
+    structure: Mapped[str | None] = mapped_column(String(40))
+    stroke_order: Mapped[str | None] = mapped_column(Text)
+    words_json: Mapped[list | None] = mapped_column(JSONB)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     dictation_prompt: Mapped[str | None] = mapped_column(Text)
     memorize_scope: Mapped[str | None] = mapped_column(Text)
@@ -202,10 +208,13 @@ class ReadingPassage(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     passage_code: Mapped[str] = mapped_column(String(80), unique=True)
     grade_id: Mapped[int | None] = mapped_column(ForeignKey("grades.id"))
+    subject_code: Mapped[str] = mapped_column(String(20), default="chinese")
     title: Mapped[str] = mapped_column(String(255))
     body: Mapped[str] = mapped_column(Text)
     genre: Mapped[str | None] = mapped_column(String(40))
     difficulty: Mapped[str | None] = mapped_column(String(20))
+    semester: Mapped[str | None] = mapped_column(String(20))
+    unit_name: Mapped[str | None] = mapped_column(String(120))
     source_file_id: Mapped[int | None] = mapped_column(ForeignKey("source_files.id"))
     source_note: Mapped[str | None] = mapped_column(Text)
     rights_basis: Mapped[str] = mapped_column(Text)
@@ -230,6 +239,7 @@ class WritingTask(Base):
     __tablename__ = "writing_tasks"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     grade_id: Mapped[int | None] = mapped_column(ForeignKey("grades.id"))
+    subject_code: Mapped[str] = mapped_column(String(20), default="chinese")
     genre: Mapped[str] = mapped_column(String(40))
     title_or_prompt: Mapped[str] = mapped_column(String(255))
     requirements: Mapped[str | None] = mapped_column(Text)
@@ -237,6 +247,9 @@ class WritingTask(Base):
     writing_lines: Mapped[int | None] = mapped_column(Integer)
     outline_tips: Mapped[str | None] = mapped_column(Text)
     rubric: Mapped[str | None] = mapped_column(Text)
+    picture_prompt: Mapped[str | None] = mapped_column(Text)
+    semester: Mapped[str | None] = mapped_column(String(20))
+    unit_name: Mapped[str | None] = mapped_column(String(120))
     source_file_id: Mapped[int | None] = mapped_column(ForeignKey("source_files.id"))
     source_note: Mapped[str | None] = mapped_column(Text)
     rights_basis: Mapped[str] = mapped_column(Text)
@@ -256,6 +269,9 @@ class EnglishItem(Base):
     chinese_meaning: Mapped[str | None] = mapped_column(Text)
     phonetic: Mapped[str | None] = mapped_column(String(255))
     part_of_speech: Mapped[str | None] = mapped_column(String(80))
+    example_sentence: Mapped[str | None] = mapped_column(Text)
+    plural_form: Mapped[str | None] = mapped_column(String(120))
+    past_form: Mapped[str | None] = mapped_column(String(120))
     source_file_id: Mapped[int | None] = mapped_column(ForeignKey("source_files.id"))
     source_note: Mapped[str | None] = mapped_column(Text)
     rights_basis: Mapped[str] = mapped_column(Text)
@@ -270,6 +286,7 @@ class EnglishExercise(Base):
     __tablename__ = "english_exercises"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     grade_id: Mapped[int | None] = mapped_column(ForeignKey("grades.id"))
+    semester: Mapped[str | None] = mapped_column(String(20))
     unit_name: Mapped[str | None] = mapped_column(String(120))
     exercise_type: Mapped[str] = mapped_column(String(40))
     prompt: Mapped[str] = mapped_column(Text)
@@ -356,6 +373,33 @@ class SystemConfig(Base):
     config_value_json: Mapped[dict] = mapped_column(JSONB)
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("admins.id"))
     updated_at: Mapped[datetime] = mapped_column(default=func.now(), onupdate=func.now())
+
+
+class CurriculumUnit(Base):
+    __tablename__ = "curriculum_units"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    unit_code: Mapped[str] = mapped_column(String(80), unique=True)
+    subject_code: Mapped[str] = mapped_column(String(20))
+    grade_id: Mapped[int] = mapped_column(ForeignKey("grades.id"))
+    semester: Mapped[str] = mapped_column(String(20))
+    unit_no: Mapped[int] = mapped_column(Integer)
+    unit_name: Mapped[str] = mapped_column(String(120))
+    theme: Mapped[str | None] = mapped_column(String(160))
+    knowledge_points: Mapped[list] = mapped_column(JSONB, default=list)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    source_note: Mapped[str | None] = mapped_column(Text)
+    rights_basis: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(default=func.now(), onupdate=func.now())
+    __table_args__ = (
+        CheckConstraint("subject_code IN ('math','chinese','english')", name="ck_curriculum_units_subject"),
+        CheckConstraint("semester IN ('上册','下册')", name="ck_curriculum_units_semester"),
+        CheckConstraint("status IN ('draft','review','published','disabled')", name="ck_curriculum_units_status"),
+        UniqueConstraint("subject_code", "grade_id", "semester", "unit_name", name="uq_curriculum_unit_name"),
+        Index("idx_curriculum_units_filters", "subject_code", "grade_id", "semester", "status"),
+    )
 
 
 class V12Content(Base):

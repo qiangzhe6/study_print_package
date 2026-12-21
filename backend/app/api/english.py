@@ -1,5 +1,3 @@
-import random
-
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
@@ -21,6 +19,13 @@ def _item_payload(item: EnglishItem) -> dict:
         "chinese_meaning": item.chinese_meaning,
         "phonetic": item.phonetic,
         "part_of_speech": item.part_of_speech,
+        "example_sentence": item.example_sentence,
+        "plural_form": item.plural_form,
+        "past_form": item.past_form,
+        "semester": item.semester,
+        "unit_name": item.unit_name,
+        "source_note": getattr(item, "source_note", None),
+        "rights_basis": getattr(item, "rights_basis", None),
     }
 
 
@@ -30,13 +35,16 @@ def generate_english_practice(request: EnglishGenerateRequest, db: Session = Dep
     if grade is None:
         raise HTTPException(status_code=404, detail="年级资料尚未配置，请先初始化年级字典")
 
-    available = (
-        db.query(EnglishItem)
-        .filter_by(status="published", grade_id=grade.id, item_type=request.item_type)
-        .order_by(EnglishItem.id)
-        .all()
+    query = db.query(EnglishItem).filter_by(
+        status="published", grade_id=grade.id, item_type=request.item_type
     )
-    selected = random.sample(available, min(request.count, len(available)))
+    if request.semester:
+        query = query.filter_by(semester=request.semester)
+    if request.unit_name:
+        query = query.filter_by(unit_name=request.unit_name)
+    available = query.order_by(EnglishItem.id).all()
+    # 单词/短语/句子练习按单元固定范围全部返回，打印时再按“多少遍”重复书写。
+    selected = available
     return {
         "grade": request.grade,
         "item_type": request.item_type,
@@ -67,11 +75,15 @@ def create_english_print(
         raise HTTPException(status_code=404, detail="部分练习资料不存在或已下架，请重新生成")
 
     items = [_item_payload(items_by_id[item_id]) for item_id in request.item_ids]
-    pdf_bytes = render_english_pdf(
-        items,
-        grade=grade.display_name,
-        include_answer_sheet=request.include_answer_sheet,
-    )
+    render_kwargs: dict = {
+        "grade": grade.display_name,
+        "include_answer_sheet": request.include_answer_sheet,
+    }
+    if request.template_mode:
+        render_kwargs["template_mode"] = request.template_mode
+    if request.repetitions > 1:
+        render_kwargs["repetitions"] = request.repetitions
+    pdf_bytes = render_english_pdf(items, **render_kwargs)
     print_id, path = save_temporary_pdf(pdf_bytes)
     http_request.app.state.print_jobs[print_id] = (path, pdf_bytes)
     return {

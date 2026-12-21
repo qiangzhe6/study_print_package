@@ -30,14 +30,26 @@ def render_math_pdf(
     include_name_date: bool = True,
     include_answer_sheet: bool = True,
     margin_mm: float = 12,
+    layout: str = "normal",
 ) -> bytes:
+    """Render the A4 oral-calculation worksheet.
+
+    ``layout="normal"``     3 columns of single-line equations.
+    ``layout="vertical"``   2 columns with a reserved blank area under every
+                            equation for column-form (竖式) working.
+
+    The mini-program preview uses the same 3-column / 2-column A4 grid so the
+    on-screen preview matches the exported PDF.
+    """
     font_name = _register_font()
     buffer = BytesIO()
     c = canvas.Canvas(buffer, pagesize=A4)
     width, height = A4
     margin = margin_mm * 72 / 25.4
+    vertical_layout = layout == "vertical"
 
     def header(page_title: str):
+        c.setFillColorRGB(0, 0, 0)
         c.setFont(font_name, 16)
         c.drawCentredString(width / 2, height - margin - 10, page_title)
         c.setFont(font_name, 10)
@@ -54,27 +66,21 @@ def render_math_pdf(
         c.drawRightString(width - margin, 7, f"第 {page_number} 页")
         c.setFillColorRGB(0, 0, 0)
 
-    # Question pages: fixed 2-column blocks and pagination based on block height.
     page_number = 1
     header(title)
     available_top = height - margin - 52
     usable_height = available_top - 30
-    row_height = 36
-    rows_per_page = max(1, int(usable_height // row_height))
-    columns = 2
+    columns = 2 if vertical_layout else 3
+    min_row_height = 88 if vertical_layout else 34
+    column_width = (width - 2 * margin) / columns
+    rows_per_page = max(1, int(usable_height // min_row_height))
     page_capacity = rows_per_page * columns
 
-    for index, question in enumerate(questions):
-        slot = index % page_capacity
-        if index > 0 and slot == 0:
-            footer(page_number)
-            c.showPage()
-            page_number += 1
-            header(title)
+    def draw_question(question, slot: int, row_step: float):
         row = slot // columns
         column = slot % columns
-        x = margin + column * (width - 2 * margin) / columns
-        y = available_top - (row + 1) * row_height
+        x = margin + column * column_width
+        top = available_top - row * row_step
         c.setFont(font_name, 12)
         operation = getattr(question, "operation", None)
         if operation is None:
@@ -83,17 +89,48 @@ def render_math_pdf(
         right = getattr(question, "right", None) if hasattr(question, "right") else question["right"]
         remainder = getattr(question, "remainder", 0) if hasattr(question, "remainder") else question.get("remainder", 0)
         if operation == "add":
-            expression = f"{left} + {right} =     "
+            expression = f"{left} + {right} = "
         elif operation == "subtract":
-            expression = f"{left} - {right} =     "
+            expression = f"{left} - {right} = "
         elif operation == "multiply":
-            expression = f"{left} × {right} =     "
+            expression = f"{left} × {right} = "
         elif remainder:
             expression = f"{left} ÷ {right} =     （余     ）"
         else:
-            expression = f"{left} ÷ {right} =     "
+            expression = f"{left} ÷ {right} = "
         number = getattr(question, "number", None) if hasattr(question, "number") else question["number"]
-        c.drawString(x, y, f"{number}.  {expression}")
+        text_y = top - 14
+        c.setFillColorRGB(0, 0, 0)
+        c.drawString(x, text_y, f"{number}.  {expression}")
+        if vertical_layout:
+            box_x = x + 20
+            box_width = column_width - 30
+            box_height = 58
+            box_top = top - 24
+            c.setStrokeColorRGB(0.78, 0.78, 0.78)
+            c.setLineWidth(0.6)
+            c.setDash(2.2, 2.2)
+            c.rect(box_x, box_top - box_height, box_width, box_height, stroke=1, fill=0)
+            c.setDash()
+            c.setFont(font_name, 7.5)
+            c.setFillColorRGB(0.62, 0.62, 0.62)
+            c.drawString(box_x + 3, box_top - 10, "竖式 / 草稿")
+            c.setFillColorRGB(0, 0, 0)
+
+    total_questions = len(questions)
+    for page_start in range(0, total_questions, page_capacity):
+        if page_start > 0:
+            footer(page_number)
+            c.showPage()
+            page_number += 1
+            header(title)
+        page_questions = questions[page_start:page_start + page_capacity]
+        rows_used = max(1, int((len(page_questions) + columns - 1) // columns))
+        # Spread rows evenly over the printable A4 height instead of clustering
+        # all questions in the top-left corner (e.g. 20 questions in 3 columns).
+        row_step = usable_height / rows_used
+        for slot, question in enumerate(page_questions):
+            draw_question(question, slot, row_step)
 
     footer(page_number)
 

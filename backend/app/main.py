@@ -14,6 +14,7 @@ from app.api.catalog import router as catalog_router
 from app.api.print_jobs import router as print_jobs_router
 from app.api.reading_writing import router as reading_writing_router
 from app.api.english_exercises import router as english_exercises_router
+from app.api.assembly import router as assembly_router
 from app.api.print_job_status import router as print_job_status_router
 from fastapi import UploadFile, File, Depends
 from app.core.dependencies import require_admin, require_permission
@@ -42,6 +43,7 @@ app.include_router(catalog_router)
 app.include_router(print_jobs_router)
 app.include_router(reading_writing_router)
 app.include_router(english_exercises_router)
+app.include_router(assembly_router)
 app.include_router(print_job_status_router)
 
 
@@ -59,6 +61,8 @@ def math_generate(request: MathGenerateRequest):
         operand_digits=tuple(request.operand_digits) if request.operand_digits else None,
         difficulty=request.difficulty,
         carry_borrow=request.carry_borrow,
+        add_carry=request.add_carry,
+        subtract_borrow=request.subtract_borrow,
         division_mode=request.division_mode,
         result_range=request.result_range,
         deduplicate=request.deduplicate,
@@ -91,6 +95,7 @@ def create_print(request: PrintRequest):
         include_name_date=request.include_name_date,
         include_answer_sheet=request.include_answer_sheet,
         margin_mm=request.margin_mm,
+        layout=request.layout,
     )
     job_id, path = save_temporary_pdf(pdf_bytes)
     _print_jobs[job_id] = (path, pdf_bytes)
