@@ -1,5 +1,9 @@
 <view class="page sub-page chinese-page">
-  <app-header title="语文练习" />
+  <app-header title="语文练习">
+    <view slot="right" class="header-action {{loading ? 'is-disabled' : ''}}" hover-class="header-action--hover" bindtap="previewPractice">
+      <image class="header-action-img" src="/assets/icon-printer.png" mode="aspectFit" />
+    </view>
+  </app-header>
 
   <view class="page-body">
     <view class="filter-bar">
@@ -33,7 +37,9 @@
     </view>
 
     <view class="mode-card {{activeGroup === 'word_study' ? 'is-active' : ''}}" hover-class="mode-card--hover" bindtap="selectGroupWord">
-      <view class="mode-icon mode-icon--orange">字</view>
+      <view class="mode-icon mode-icon--orange">
+        <image class="mode-icon-img" src="/assets/icon-book-white.png" mode="aspectFit" />
+      </view>
       <view class="mode-copy">
         <text class="mode-title">字词练习</text>
         <text class="mode-desc">生字、词语、听写</text>
@@ -42,7 +48,9 @@
     </view>
 
     <view class="mode-card" hover-class="mode-card--hover" bindtap="openReading">
-      <view class="mode-icon mode-icon--green">阅</view>
+      <view class="mode-icon mode-icon--green">
+        <image class="mode-icon-img" src="/assets/icon-book-white.png" mode="aspectFit" />
+      </view>
       <view class="mode-copy">
         <text class="mode-title">阅读理解</text>
         <text class="mode-desc">课内阅读 · 课外阅读</text>
@@ -51,7 +59,9 @@
     </view>
 
     <view class="mode-card" hover-class="mode-card--hover" bindtap="openWriting">
-      <view class="mode-icon mode-icon--purple">写</view>
+      <view class="mode-icon mode-icon--purple">
+        <image class="mode-icon-img" src="/assets/icon-pencil-white.png" mode="aspectFit" />
+      </view>
       <view class="mode-copy">
         <text class="mode-title">作文写作</text>
         <text class="mode-desc">看图写话 · 作文</text>
@@ -60,7 +70,9 @@
     </view>
 
     <view class="mode-card {{activeGroup === 'poem_group' ? 'is-active' : ''}}" hover-class="mode-card--hover" bindtap="selectGroupPoem">
-      <view class="mode-icon mode-icon--blue-soft">诗</view>
+      <view class="mode-icon mode-icon--blue-soft">
+        <image class="mode-icon-img" src="/assets/icon-temple-white.png" mode="aspectFit" />
+      </view>
       <view class="mode-copy">
         <text class="mode-title">古诗文</text>
         <text class="mode-desc">古诗 · 课文</text>
@@ -177,7 +189,9 @@
 
   <view class="action-dock">
     <button class="btn-primary" loading="{{loading}}" disabled="{{loading}}" bindtap="previewPractice">
-      <view class="btn-glyph">印</view>
+      <view class="btn-glyph">
+        <image class="btn-glyph-img" src="/assets/icon-printer-white.png" mode="aspectFit" />
+      </view>
       <text>{{loading ? '正在读取资料…' : '预览打印'}}</text>
     </button>
   </view>

@@ -2,7 +2,9 @@
   <view class="home-hero">
     <view style="height:{{statusBarHeight}}px;"></view>
     <view class="home-nav" style="height:{{navBarHeight}}px;">
-      <view class="brand-logo">学</view>
+      <view class="brand-logo">
+        <image class="brand-logo-img" src="/assets/icon-book-white.png" mode="aspectFit" />
+      </view>
       <view class="brand-copy">
         <text class="brand-title">小学学习打印助手</text>
         <text class="brand-sub">专业 · 高效 · 便捷</text>
@@ -15,35 +17,30 @@
         <text class="banner-title">让打印更简单</text>
         <text class="banner-sub">已审核发布资料 · 按年级组卷打印</text>
       </view>
-      <view class="banner-art">
-        <view class="art-cap"></view>
-        <view class="art-sheet">
-          <text class="art-sheet-label">A4</text>
-          <view class="art-line"></view>
-          <view class="art-line short"></view>
-          <view class="art-line"></view>
-        </view>
-        <view class="art-book art-book--top"></view>
-        <view class="art-book art-book--mid"></view>
-        <view class="art-book art-book--bottom"></view>
-      </view>
+      <image class="banner-art" src="/assets/home-banner.png" mode="aspectFit" />
     </view>
   </view>
 
   <view class="home-body">
     <view class="subject-grid">
       <view class="subject-card" hover-class="subject-card--hover" bindtap="openMath">
-        <view class="subject-icon subject-icon--math">数</view>
+        <view class="subject-icon subject-icon--math">
+          <image class="subject-icon-img" src="/assets/icon-calc-white.png" mode="aspectFit" />
+        </view>
         <text class="subject-name">数学</text>
         <text class="subject-desc">同步练习</text>
       </view>
       <view class="subject-card" hover-class="subject-card--hover" bindtap="openChinese">
-        <view class="subject-icon subject-icon--chinese">文</view>
+        <view class="subject-icon subject-icon--chinese">
+          <image class="subject-icon-img" src="/assets/icon-book-white.png" mode="aspectFit" />
+        </view>
         <text class="subject-name">语文</text>
         <text class="subject-desc">阅读写作</text>
       </view>
       <view class="subject-card" hover-class="subject-card--hover" bindtap="openEnglish">
-        <view class="subject-icon subject-icon--english">英</view>
+        <view class="subject-icon subject-icon--english">
+          <image class="subject-icon-img" src="/assets/icon-abc-white.png" mode="aspectFit" />
+        </view>
         <text class="subject-name">英语</text>
         <text class="subject-desc">听说读写</text>
       </view>
@@ -58,18 +55,14 @@
     </view>
 
     <view class="feature-card" hover-class="feature-card--hover" bindtap="openAssembly">
-      <view class="feature-icon">卷</view>
+      <view class="feature-icon">
+        <image class="feature-icon-img" src="/assets/icon-bolt-white.png" mode="aspectFit" />
+      </view>
       <view class="feature-copy">
         <text class="feature-title">智能组卷</text>
-        <text class="feature-desc">按学科与题型设置数量，快速生成打印练习</text>
+        <text class="feature-desc">快速组卷、轻松打印</text>
       </view>
       <view class="mode-arrow"></view>
-    </view>
-
-    <view class="home-tags">
-      <view class="home-tag">A4 友好排版</view>
-      <view class="home-tag">答案可另页</view>
-      <view class="home-tag">已审核资料</view>
     </view>
   </view>
 

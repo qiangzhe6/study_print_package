@@ -76,7 +76,9 @@
 
   <view class="action-dock">
     <button class="btn-primary" loading="{{exporting}}" disabled="{{exporting || loading}}" bindtap="previewPractice">
-      <view class="btn-glyph">印</view>
+      <view class="btn-glyph">
+        <image class="btn-glyph-img" src="/assets/icon-printer-white.png" mode="aspectFit" />
+      </view>
       <text>{{loading ? '正在读取资料…' : '预览打印'}}</text>
     </button>
   </view>

@@ -1,5 +1,12 @@
 <view class="page sub-page math-page">
-  <app-header title="数学练习" />
+  <app-header title="数学练习">
+    <view wx:if="{{mode === 'oral'}}" slot="right" class="header-action {{loading ? 'is-disabled' : ''}}" hover-class="header-action--hover" bindtap="previewOral">
+      <image class="header-action-img" src="/assets/icon-printer.png" mode="aspectFit" />
+    </view>
+    <view wx:else slot="right" class="header-action {{wordLoading ? 'is-disabled' : ''}}" hover-class="header-action--hover" bindtap="previewWord">
+      <image class="header-action-img" src="/assets/icon-printer.png" mode="aspectFit" />
+    </view>
+  </app-header>
 
   <view class="page-body">
     <view class="filter-bar">
@@ -33,7 +40,9 @@
     </view>
 
     <view class="mode-card {{mode === 'oral' ? 'is-active' : ''}}" hover-class="mode-card--hover" data-mode="oral" bindtap="switchMode">
-      <view class="mode-icon">算</view>
+      <view class="mode-icon">
+        <image class="mode-icon-img" src="/assets/icon-calc-white.png" mode="aspectFit" />
+      </view>
       <view class="mode-copy">
         <text class="mode-title">口算</text>
         <text class="mode-desc">几位数 · 加减乘除</text>
@@ -42,7 +51,9 @@
     </view>
 
     <view class="mode-card {{mode === 'word' ? 'is-active' : ''}}" hover-class="mode-card--hover" data-mode="word" bindtap="switchMode">
-      <view class="mode-icon">用</view>
+      <view class="mode-icon">
+        <image class="mode-icon-img" src="/assets/icon-pencil-white.png" mode="aspectFit" />
+      </view>
       <view class="mode-copy">
         <text class="mode-title">应用题</text>
         <text class="mode-desc">类型 · 难度</text>
@@ -222,11 +233,15 @@
 
   <view class="action-dock">
     <button wx:if="{{mode === 'oral'}}" class="btn-primary" loading="{{loading}}" disabled="{{loading}}" bindtap="previewOral">
-      <view class="btn-glyph">印</view>
+      <view class="btn-glyph">
+        <image class="btn-glyph-img" src="/assets/icon-printer-white.png" mode="aspectFit" />
+      </view>
       <text>{{loading ? '正在生成…' : '预览打印'}}</text>
     </button>
     <button wx:else class="btn-primary" loading="{{wordLoading}}" disabled="{{wordLoading}}" bindtap="previewWord">
-      <view class="btn-glyph">印</view>
+      <view class="btn-glyph">
+        <image class="btn-glyph-img" src="/assets/icon-printer-white.png" mode="aspectFit" />
+      </view>
       <text>{{wordLoading ? '正在加载…' : '预览打印'}}</text>
     </button>
   </view>
