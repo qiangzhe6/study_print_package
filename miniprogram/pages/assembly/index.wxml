@@ -1,0 +1,104 @@
+<view class="page sub-page assembly-page">
+  <app-header title="智能组卷" />
+
+  <view class="page-body">
+    <view class="subject-tabs">
+      <view
+        wx:for="{{subjectTabs}}"
+        wx:key="code"
+        class="subject-tab {{subject === item.code ? 'is-active' : ''}}"
+        data-code="{{item.code}}"
+        bindtap="switchSubject"
+      >
+        <text>{{item.label}}</text>
+      </view>
+    </view>
+
+    <view class="filter-bar assembly-filter">
+      <picker class="filter-picker" mode="selector" range="{{gradeOptions}}" value="{{gradeIndex}}" bindchange="onGradeChange">
+        <view class="filter-pill">
+          <text class="filter-key">年级</text>
+          <text class="filter-val">{{gradeLabel}}</text>
+          <view class="mini-caret"></view>
+        </view>
+      </picker>
+      <picker class="filter-picker" mode="selector" range="{{semesterLabels}}" value="{{semesterIndex}}" bindchange="onSemesterChange">
+        <view class="filter-pill">
+          <text class="filter-key">册次</text>
+          <text class="filter-val">{{semesterLabels[semesterIndex]}}</text>
+          <view class="mini-caret"></view>
+        </view>
+      </picker>
+      <picker class="filter-picker is-last" mode="selector" range="{{unitLabels}}" value="{{unitIndex}}" bindchange="onUnitChange">
+        <view class="filter-pill is-last">
+          <text class="filter-key">单元</text>
+          <text class="filter-val">{{unitLabels[unitIndex]}}</text>
+          <view class="mini-caret"></view>
+        </view>
+      </picker>
+    </view>
+
+    <view class="panel-card assemble-panel">
+      <view class="assemble-head">
+        <text class="assemble-col">题目类型</text>
+        <text class="assemble-col assemble-col--qty">数量设置</text>
+      </view>
+
+      <view
+        wx:for="{{rows}}"
+        wx:key="code"
+        class="assemble-row {{item.count > 0 ? 'is-on' : ''}} {{index === rows.length - 1 ? 'is-last' : ''}}"
+      >
+        <view class="assemble-info">
+          <view class="assemble-icon assemble-icon--{{subject}}">{{item.glyph}}</view>
+          <view class="assemble-copy">
+            <text class="assemble-name">{{item.label}}</text>
+            <text class="assemble-desc">{{item.desc}}</text>
+          </view>
+        </view>
+        <view class="assemble-qty">
+          <view class="stepper stepper--sm">
+            <view
+              class="stepper-btn {{item.count > 0 ? '' : 'is-disabled'}}"
+              data-index="{{index}}"
+              data-delta="-1"
+              bindtap="changeCount"
+            >-</view>
+            <text class="stepper-value">{{item.count}}</text>
+            <view
+              class="stepper-btn {{item.count >= 50 ? 'is-disabled' : ''}}"
+              data-index="{{index}}"
+              data-delta="1"
+              bindtap="changeCount"
+            >+</view>
+          </view>
+        </view>
+      </view>
+
+      <view class="assemble-options">
+        <view class="toggle-chip {{deduplicate ? 'is-active' : ''}}" bindtap="toggleDeduplicate">
+          <view class="check-dot"></view>
+          <text>自动去重</text>
+        </view>
+        <view class="toggle-chip {{includeAnswerSheet ? 'is-active' : ''}}" bindtap="toggleAnswerSheet">
+          <view class="check-dot"></view>
+          <text>附答案页</text>
+        </view>
+      </view>
+
+      <text class="hint assemble-hint">数量设为 0 表示不组入该题型，单一题型最多 50 题；所选题型和数量会连续排成一份 A4 试卷（不按题型单独分页），资料仅从已审核发布的内容中抽取。</text>
+      <text class="hint">{{subject === 'math' ? '自动去重作用于数学口算；组卷后各题型连续排版，统一卷头与页码，答案页（如开启）统一排在整份试卷最后。' : '语文与英语按题型抽取已发布资料并默认不重复；组卷后各题型连续排版，统一卷头与页码，答案页（如开启）统一排在整份试卷最后。'}}</text>
+    </view>
+  </view>
+
+  <view class="action-dock action-dock--with-nav">
+    <button class="btn-primary" loading="{{loading}}" disabled="{{loading}}" bindtap="startAssembly">
+      <view class="btn-glyph">
+        <image class="btn-glyph-img" src="/assets/icon-bolt-white.png" mode="aspectFit" />
+      </view>
+      <text>{{loading ? '正在组卷…' : '开始组卷'}}</text>
+    </button>
+  </view>
+
+  <bottom-nav active="assembly" />
+</view>

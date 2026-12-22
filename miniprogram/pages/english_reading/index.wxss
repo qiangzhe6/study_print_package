@@ -1,0 +1,18 @@
+.english-reading-page .page-body {
+  padding-bottom: 190rpx;
+}
+
+.setting-card {
+  margin-top: 16rpx;
+  padding: 20rpx 24rpx;
+}
+
+.setting-qty {
+  margin-top: 0;
+}
+
+.setting-switch {
+  margin-top: 20rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid #eff3fa;
+}

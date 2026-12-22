@@ -1,0 +1,249 @@
+.profile-page {
+  background: linear-gradient(180deg, #d9ecff 0%, #eaf4ff 26%, #f5f9ff 52%, #f5f9ff 100%);
+}
+
+.profile-hero {
+  padding-bottom: 8rpx;
+}
+
+.profile-user {
+  display: flex;
+  align-items: center;
+  padding: 24rpx 36rpx 28rpx;
+}
+
+.profile-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 132rpx;
+  height: 132rpx;
+  flex: none;
+  border: 6rpx solid rgba(255, 255, 255, 0.92);
+  border-radius: 50%;
+  background: linear-gradient(135deg, #62b5ff 0%, #2f7cf6 100%);
+  box-shadow: 0 18rpx 30rpx -18rpx rgba(47, 124, 246, 0.72);
+}
+
+.profile-avatar-img {
+  width: 64rpx;
+  height: 64rpx;
+}
+
+.profile-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-left: 26rpx;
+}
+
+.profile-name {
+  color: #15253e;
+  font-size: 40rpx;
+  font-weight: 800;
+  letter-spacing: 1rpx;
+  line-height: 1.35;
+}
+
+.profile-meta {
+  margin-top: 8rpx;
+  color: #6883a3;
+  font-size: 24rpx;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.profile-body {
+  padding: 16rpx 28rpx 240rpx;
+}
+
+.profile-settings-card {
+  margin-bottom: 20rpx;
+}
+
+.profile-settings-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+}
+
+.profile-settings-hint {
+  color: #8b9bb1;
+  font-size: 21rpx;
+  line-height: 1.4;
+}
+
+.profile-filter-row {
+  display: flex;
+  align-items: center;
+}
+
+.profile-filter-row .filter-picker {
+  flex: 1;
+  min-width: 0;
+  margin-right: 12rpx;
+}
+
+.profile-filter-row .filter-picker.is-last {
+  margin-right: 0;
+}
+
+.menu-card {
+  padding: 8rpx 26rpx;
+  border: 1rpx solid rgba(222, 234, 250, 0.95);
+  border-radius: 28rpx;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 20rpx 42rpx -30rpx rgba(35, 77, 146, 0.45);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  min-height: 108rpx;
+  border-bottom: 1rpx solid #f0f4fa;
+}
+
+.menu-item.is-last {
+  border-bottom: 0;
+}
+
+.menu-item--hover {
+  background: #f7fbff;
+}
+
+.menu-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56rpx;
+  height: 56rpx;
+  flex: none;
+}
+
+.menu-icon-img {
+  width: 48rpx;
+  height: 48rpx;
+}
+
+.menu-label {
+  flex: 1;
+  min-width: 0;
+  margin-left: 20rpx;
+  color: #1c2d48;
+  font-size: 30rpx;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.menu-count {
+  margin-right: 4rpx;
+  padding: 2rpx 14rpx;
+  border-radius: 16rpx;
+  background: #edf5ff;
+  color: #2f7cf6;
+  font-size: 21rpx;
+  font-weight: 700;
+}
+
+.history-panel {
+  margin-top: 20rpx;
+}
+
+.btn-chip--soft {
+  background: #eef4fc;
+  color: #4f6890;
+  box-shadow: none;
+}
+
+.history-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #eff3fa;
+}
+
+.history-item.is-last {
+  border-bottom: 0;
+  padding-bottom: 4rpx;
+}
+
+.history-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding-right: 16rpx;
+}
+
+.history-title {
+  color: #22344f;
+  font-size: 26rpx;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.history-sub {
+  margin-top: 4rpx;
+  color: #7e90a8;
+  font-size: 22rpx;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.history-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.history-time {
+  margin-top: 8rpx;
+  color: #98a7ba;
+  font-size: 20rpx;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.history-empty {
+  padding: 26rpx 0 10rpx;
+}
+
+.history-empty-text {
+  color: #8b9bb1;
+  font-size: 23rpx;
+  line-height: 1.7;
+}
+
+.logout-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 96rpx;
+  margin: 44rpx 0 0;
+  padding: 0;
+  border: 1rpx solid #dce8f8;
+  border-radius: 48rpx;
+  background: rgba(255, 255, 255, 0.94);
+  color: #51678a;
+  font-size: 29rpx;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 14rpx 30rpx -24rpx rgba(35, 77, 146, 0.45);
+}
+
+.logout-btn--hover {
+  background: #f4f8ff;
+}
+
+.profile-foot-note {
+  display: block;
+  margin-top: 18rpx;
+  color: #95a4b8;
+  font-size: 20rpx;
+  line-height: 1.6;
+  text-align: center;
+}

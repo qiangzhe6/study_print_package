@@ -1,0 +1,113 @@
+<view class="page sub-page profile-page">
+  <view class="profile-hero">
+    <app-header title="个人中心" back="{{false}}" />
+    <view class="profile-user">
+      <view class="profile-avatar">
+        <image class="profile-avatar-img" src="/assets/icon-book-white.png" mode="aspectFit" />
+      </view>
+      <view class="profile-copy">
+        <text class="profile-name">学习用户</text>
+        <text class="profile-meta">{{profileMeta}} · 家长</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="page-body profile-body">
+    <view class="panel-card profile-settings-card">
+      <view class="profile-settings-head">
+        <text class="panel-title">默认学习设置</text>
+        <text class="profile-settings-hint">进入练习页时自动带入</text>
+      </view>
+      <view class="profile-filter-row">
+        <picker class="filter-picker" mode="selector" range="{{gradeOptions}}" value="{{gradeIndex}}" bindchange="onGradeChange">
+          <view class="filter-pill">
+            <text class="filter-key">年级</text>
+            <text class="filter-val">{{gradeLabel}}</text>
+            <view class="mini-caret"></view>
+          </view>
+        </picker>
+        <picker class="filter-picker" mode="selector" range="{{semesterLabels}}" value="{{semesterIndex}}" bindchange="onSemesterChange">
+          <view class="filter-pill">
+            <text class="filter-key">册次</text>
+            <text class="filter-val">{{semesterLabels[semesterIndex]}}</text>
+            <view class="mini-caret"></view>
+          </view>
+        </picker>
+        <picker class="filter-picker is-last" mode="selector" range="{{unitLabels}}" value="{{unitIndex}}" bindchange="onUnitChange">
+          <view class="filter-pill is-last">
+            <text class="filter-key">单元</text>
+            <text class="filter-val">{{unitLabels[unitIndex]}}</text>
+            <view class="mini-caret"></view>
+          </view>
+        </picker>
+      </view>
+    </view>
+
+    <view class="menu-card">
+      <view class="menu-item" hover-class="menu-item--hover" bindtap="openFavorites">
+        <view class="menu-icon">
+          <image class="menu-icon-img" src="/assets/icon-star.png" mode="aspectFit" />
+        </view>
+        <text class="menu-label">我的收藏</text>
+        <view class="chevron"></view>
+      </view>
+      <view class="menu-item" hover-class="menu-item--hover" bindtap="toggleHistory">
+        <view class="menu-icon">
+          <image class="menu-icon-img" src="/assets/icon-clock.png" mode="aspectFit" />
+        </view>
+        <text class="menu-label">我的记录</text>
+        <text wx:if="{{historyCount}}" class="menu-count">{{historyCount}}</text>
+        <view class="chevron"></view>
+      </view>
+      <view class="menu-item" hover-class="menu-item--hover" bindtap="openFeedback">
+        <view class="menu-icon">
+          <image class="menu-icon-img" src="/assets/icon-feedback.png" mode="aspectFit" />
+        </view>
+        <text class="menu-label">意见反馈</text>
+        <view class="chevron"></view>
+      </view>
+      <view class="menu-item is-last" hover-class="menu-item--hover" bindtap="openAbout">
+        <view class="menu-icon">
+          <image class="menu-icon-img" src="/assets/icon-info.png" mode="aspectFit" />
+        </view>
+        <text class="menu-label">关于我们</text>
+        <view class="chevron"></view>
+      </view>
+    </view>
+
+    <view wx:if="{{showHistory}}" class="panel-card history-panel">
+      <view class="card-head">
+        <view>
+          <text class="card-title">我的打印记录</text>
+          <text class="card-caption">仅保存在本机，最多保留最近 20 条</text>
+        </view>
+        <button wx:if="{{historyCount}}" class="btn-chip btn-chip--soft" bindtap="clearHistory">清空</button>
+      </view>
+
+      <view wx:if="{{history.length}}">
+        <view
+          wx:for="{{history}}"
+          wx:key="_key"
+          class="history-item {{index === history.length - 1 ? 'is-last' : ''}}"
+        >
+          <view class="history-main">
+            <text class="history-title">{{item.title}}</text>
+            <text class="history-sub">{{item.subtitle}}</text>
+          </view>
+          <view class="history-side">
+            <text class="tag">{{item.gradeLabel}}</text>
+            <text class="history-time">{{item.time}}</text>
+          </view>
+        </view>
+      </view>
+      <view wx:else class="history-empty">
+        <text class="history-empty-text">暂无打印记录，在“打印预览”页生成 PDF 后会记录在这里。</text>
+      </view>
+    </view>
+
+    <button class="logout-btn" hover-class="logout-btn--hover" bindtap="logout">退出登录</button>
+    <text class="profile-foot-note">当前版本为本地免登录使用，无需账号即可练习与导出 PDF。</text>
+  </view>
+
+  <bottom-nav active="profile" />
+</view>

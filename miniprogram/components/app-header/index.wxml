@@ -1,0 +1,11 @@
+<view class="app-header" style="padding-top:{{statusBarHeight}}px;">
+  <view class="app-header-inner" style="height:{{navBarHeight}}px;">
+    <view wx:if="{{back}}" class="app-header-back" bindtap="goBack" hover-class="app-header-back--hover">
+      <view class="app-header-arrow"></view>
+    </view>
+    <text class="app-header-title">{{title}}</text>
+    <view class="app-header-right">
+      <slot name="right"></slot>
+    </view>
+  </view>
+</view>

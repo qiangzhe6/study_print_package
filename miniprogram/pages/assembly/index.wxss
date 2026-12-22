@@ -1,0 +1,221 @@
+.assembly-page .page-body {
+  padding-bottom: 320rpx;
+}
+
+.subject-tabs {
+  display: flex;
+  align-items: flex-end;
+  margin: 4rpx 0 18rpx;
+  padding: 0 10rpx;
+  border-bottom: 1rpx solid #d9e7f9;
+}
+
+.subject-tab {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: 76rpx;
+  color: #6d8099;
+  font-size: 30rpx;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.subject-tab.is-active {
+  color: #2475ef;
+  font-weight: 700;
+}
+
+.subject-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -1rpx;
+  width: 56rpx;
+  height: 6rpx;
+  margin-left: -28rpx;
+  border-radius: 6rpx;
+  background: linear-gradient(90deg, #5fb2ff 0%, #2f7cf6 100%);
+}
+
+.assembly-filter {
+  margin-bottom: 4rpx;
+}
+
+.assemble-panel {
+  margin-top: 18rpx;
+  padding: 24rpx 22rpx;
+}
+
+.assemble-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6rpx 14rpx;
+  border-bottom: 1rpx solid #eef3fa;
+}
+
+.assemble-col {
+  color: #7c8ea8;
+  font-size: 23rpx;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+}
+
+.assemble-col--qty {
+  width: 204rpx;
+  text-align: center;
+}
+
+.assemble-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 4rpx;
+  border-bottom: 1rpx solid #f1f5fb;
+}
+
+.assemble-row.is-last {
+  border-bottom: 0;
+}
+
+.assemble-row.is-on .assemble-name {
+  color: #17243c;
+}
+
+.assemble-info {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.assemble-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64rpx;
+  height: 64rpx;
+  flex: none;
+  margin-right: 16rpx;
+  border-radius: 20rpx;
+  color: #fff;
+  font-size: 26rpx;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.assemble-icon--math {
+  background: linear-gradient(135deg, #5db4ff 0%, #2f7cf6 100%);
+  box-shadow: 0 10rpx 20rpx -14rpx rgba(47, 124, 246, 0.6);
+}
+
+.assemble-icon--chinese {
+  background: linear-gradient(135deg, #ffc35c 0%, #ff9226 100%);
+  box-shadow: 0 10rpx 20rpx -14rpx rgba(240, 145, 36, 0.58);
+}
+
+.assemble-icon--english {
+  background: linear-gradient(135deg, #55d6ad 0%, #20ad80 100%);
+  box-shadow: 0 10rpx 20rpx -14rpx rgba(32, 173, 128, 0.55);
+}
+
+.assemble-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.assemble-name {
+  color: #33455f;
+  font-size: 29rpx;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.assemble-desc {
+  overflow: hidden;
+  margin-top: 2rpx;
+  color: #93a2b7;
+  font-size: 20rpx;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.assemble-qty {
+  flex: none;
+  width: 204rpx;
+  margin-left: 12rpx;
+}
+
+.stepper--sm {
+  justify-content: space-between;
+  padding: 3rpx;
+}
+
+.stepper--sm .stepper-btn {
+  width: 48rpx;
+  height: 48rpx;
+  font-size: 30rpx;
+}
+
+.stepper--sm .stepper-value {
+  min-width: 62rpx;
+  padding: 0 2rpx;
+  font-size: 27rpx;
+}
+
+.assemble-hint {
+  display: block;
+  margin-top: 0;
+}
+
+.assemble-options {
+  display: flex;
+  align-items: center;
+  margin: 18rpx 0 18rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid #eef3fa;
+}
+
+.toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 44rpx;
+  padding: 6rpx 0;
+  color: #33455f;
+  font-size: 25rpx;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.toggle-chip.is-active {
+  color: #17243c;
+  font-weight: 600;
+}
+
+.toggle-chip .check-dot {
+  width: 30rpx;
+  height: 30rpx;
+  margin-right: 12rpx;
+  border-radius: 8rpx;
+}
+
+.toggle-chip.is-active .check-dot {
+  border-color: #2f7cf6;
+  background: #2f7cf6;
+}
+
+.toggle-chip.is-active .check-dot::after {
+  content: "";
+  width: 8rpx;
+  height: 14rpx;
+  margin-top: -3rpx;
+  border-right: 3rpx solid #fff;
+  border-bottom: 3rpx solid #fff;
+  transform: rotate(42deg);
+}

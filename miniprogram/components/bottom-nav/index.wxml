@@ -1,0 +1,16 @@
+<view class="bottom-nav">
+  <view class="bottom-nav-inner">
+    <view class="bottom-nav-item {{active === 'home' ? 'is-active' : ''}}" data-key="home" bindtap="switchTab">
+      <image class="bottom-nav-icon" src="{{active === 'home' ? '/assets/nav-home-active.png' : '/assets/nav-home.png'}}" mode="aspectFit" />
+      <text class="bottom-nav-label">首页</text>
+    </view>
+    <view class="bottom-nav-item {{active === 'assembly' ? 'is-active' : ''}}" data-key="assembly" bindtap="switchTab">
+      <image class="bottom-nav-icon" src="{{active === 'assembly' ? '/assets/nav-assembly-active.png' : '/assets/nav-assembly.png'}}" mode="aspectFit" />
+      <text class="bottom-nav-label">组卷</text>
+    </view>
+    <view class="bottom-nav-item {{active === 'profile' ? 'is-active' : ''}}" data-key="profile" bindtap="switchTab">
+      <image class="bottom-nav-icon" src="{{active === 'profile' ? '/assets/nav-profile-active.png' : '/assets/nav-profile.png'}}" mode="aspectFit" />
+      <text class="bottom-nav-label">我的</text>
+    </view>
+  </view>
+</view>

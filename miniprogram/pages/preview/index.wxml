@@ -1,0 +1,187 @@
+<view class="page sub-page preview-page">
+  <app-header title="打印预览" />
+
+  <view class="page-body">
+    <block wx:if="{{payload}}">
+      <view wx:if="{{styleTabs.length > 1}}" class="style-tabs">
+        <view
+          wx:for="{{styleTabs}}"
+          wx:key="code"
+          class="style-tab {{styleCode === item.code ? 'is-active' : ''}}"
+          data-code="{{item.code}}"
+          bindtap="selectStyle"
+        >
+          <text>{{item.label}}</text>
+        </view>
+      </view>
+      <text wx:if="{{styleNote}}" class="style-note">{{styleNote}}</text>
+    </block>
+
+    <view wx:if="{{!payload}}" class="state-card">
+      <text class="state-text">暂无预览内容，请先选择练习并生成题目。</text>
+      <button class="btn-primary back-btn" bindtap="goReselect">返回选择练习</button>
+    </view>
+
+    <block wx:else>
+      <view class="preview-paper is-{{styleCode}}">
+        <view class="paper-header">
+          <text class="paper-main-title">{{payload.paperTitle}}</text>
+          <view class="paper-info-row">
+            <text class="paper-info-text">年级：{{payload.gradeLabel}}</text>
+            <text class="paper-info-text">姓名：________</text>
+          </view>
+        </view>
+
+        <view wx:for="{{sections}}" wx:key="_key" wx:for-item="section" class="paper-block">
+          <view wx:if="{{sections.length > 1}}" class="paper-block-head">
+            <text class="paper-block-title">{{section.title}}</text>
+            <text class="paper-block-badge">{{section.badge}}</text>
+          </view>
+
+          <view wx:if="{{section.kind === 'math'}}" class="paper-grid is-{{section.printData.layout === 'vertical' ? 'vertical' : 'normal'}}">
+            <view wx:for="{{section.items}}" wx:key="_key" class="paper-grid-item">
+              <view class="paper-grid-main">
+                <text class="paper-num">{{index + 1}}.</text>
+                <view class="paper-expr-wrap">
+                  <text class="paper-expr">{{item.display_expression}} =</text>
+                  <view class="paper-answer-line"></view>
+                </view>
+              </view>
+              <view wx:if="{{section.printData.layout === 'vertical'}}" class="paper-vertical-box">
+                <text class="paper-vertical-hint">竖式 / 草稿</text>
+              </view>
+            </view>
+          </view>
+
+          <view wx:elif="{{section.kind === 'word'}}" class="paper-list">
+            <view wx:for="{{section.items}}" wx:key="_key" class="paper-list-item {{index === section.items.length - 1 ? 'is-last' : ''}}">
+              <text class="paper-list-text">{{index + 1}}. {{item.stem}}</text>
+              <view class="paper-answer-line is-full"></view>
+              <view class="paper-answer-line is-full"></view>
+              <view class="paper-answer-line is-full"></view>
+            </view>
+          </view>
+
+          <view wx:elif="{{section.kind === 'chinese'}}" class="paper-list">
+            <view wx:for="{{section.items}}" wx:key="_key" class="paper-list-item {{index === section.items.length - 1 ? 'is-last' : ''}}">
+              <text class="paper-list-text">{{index + 1}}. {{item.display_title}}（{{item.type_label}}）</text>
+              <view wx:if="{{item.character_category_label || item.radical || item.stroke_count || item.structure}}" class="paper-tags">
+                <text wx:if="{{item.character_category_label}}" class="paper-chip">{{item.character_category_label}}</text>
+                <text wx:if="{{item.radical}}" class="paper-chip">部首 {{item.radical}}</text>
+                <text wx:if="{{item.stroke_count}}" class="paper-chip">{{item.stroke_count}} 画</text>
+                <text wx:if="{{item.structure}}" class="paper-chip">{{item.structure}}</text>
+              </view>
+              <text wx:if="{{item.pinyin}}" class="paper-sub">拼音：{{item.pinyin}}</text>
+              <text wx:if="{{item.words_text}}" class="paper-sub">组词：{{item.words_text}}</text>
+              <text wx:if="{{item.source_label || item.semester || item.unit_name}}" class="paper-sub">来源：{{item.source_label || '未标注'}}{{item.semester ? ' · ' + item.semester : ''}}{{item.unit_name ? ' · ' + item.unit_name : ''}}</text>
+              <text wx:if="{{item.source_note}}" class="paper-sub">说明：{{item.source_note}}</text>
+              <block wx:if="{{styleCode === 'standard'}}">
+                <text class="paper-sub">默写 / 抄写：</text>
+                <view class="paper-answer-line is-indent"></view>
+                <view wx:if="{{item.item_type === 'poem' || item.item_type === 'article'}}" class="paper-answer-line is-indent"></view>
+              </block>
+              <text wx:else class="paper-sub">将按当前语文版式生成 PDF，预览展示已选资料。</text>
+            </view>
+          </view>
+
+          <view wx:elif="{{section.kind === 'english'}}" class="paper-list">
+            <view wx:for="{{section.items}}" wx:key="_key" class="paper-list-item {{index === section.items.length - 1 ? 'is-last' : ''}}">
+              <text class="paper-list-text">{{index + 1}}. {{item.english_text}}（{{item.type_label}}）</text>
+              <text wx:if="{{item.phonetic}}" class="paper-sub">音标：/{{item.phonetic}}/</text>
+              <text wx:if="{{item.part_of_speech}}" class="paper-sub">词性：{{item.part_of_speech}}</text>
+              <text wx:if="{{item.chinese_meaning}}" class="paper-sub">释义：{{item.chinese_meaning}}</text>
+              <text wx:if="{{item.plural_form}}" class="paper-sub">复数：{{item.plural_form}}</text>
+              <text wx:if="{{item.past_form}}" class="paper-sub">过去式：{{item.past_form}}</text>
+              <text wx:if="{{item.example_sentence}}" class="paper-sub">例句：{{item.example_sentence}}</text>
+              <text wx:if="{{item.source_label || item.semester || item.unit_name}}" class="paper-sub">来源：{{item.source_label || '未标注'}}{{item.semester ? ' · ' + item.semester : ''}}{{item.unit_name ? ' · ' + item.unit_name : ''}}</text>
+              <text wx:if="{{item.source_note}}" class="paper-sub">说明：{{item.source_note}}</text>
+              <block wx:if="{{styleCode === 'standard'}}">
+                <view class="paper-answer-line is-full"></view>
+              </block>
+              <text wx:else class="paper-sub">将按当前英语版式生成四线三格 / 检测卷 PDF。</text>
+            </view>
+          </view>
+
+          <view wx:elif="{{section.kind === 'exercise'}}" class="paper-list">
+            <view wx:for="{{section.items}}" wx:key="_key" class="paper-list-item {{index === section.items.length - 1 ? 'is-last' : ''}}">
+              <text class="paper-list-text">{{index + 1}}. {{item.prompt}}</text>
+              <view class="paper-tags">
+                <text class="paper-chip">{{item.type_label}}</text>
+                <text class="paper-chip">难度 {{item.difficulty_label}}</text>
+                <text wx:if="{{item.semester}}" class="paper-chip">{{item.semester}}</text>
+                <text wx:if="{{item.unit_name}}" class="paper-chip">{{item.unit_name}}</text>
+                <text wx:if="{{item.source_label}}" class="paper-chip">来源 {{item.source_label}}</text>
+              </view>
+              <text wx:if="{{item.source_note}}" class="paper-sub">说明：{{item.source_note}}</text>
+              <view class="paper-answer-line is-full"></view>
+            </view>
+          </view>
+
+          <view wx:elif="{{section.kind === 'reading'}}" class="paper-list">
+            <view wx:for="{{section.items}}" wx:key="_key" class="paper-list-item {{index === section.items.length - 1 ? 'is-last' : ''}}">
+              <text class="paper-list-text">{{item.subject_code === 'english' ? 'English Reading：' : '文章：'}}{{item.title}}</text>
+              <view class="paper-tags">
+                <text class="paper-chip">{{item.subject_code === 'english' ? '英语阅读' : '语文阅读'}}</text>
+                <text class="paper-chip">{{item.genre || '阅读'}}</text>
+                <text class="paper-chip">难度 {{item.difficulty_label}}</text>
+                <text wx:if="{{item.semester}}" class="paper-chip">{{item.semester}}</text>
+                <text wx:if="{{item.unit_name}}" class="paper-chip">{{item.unit_name}}</text>
+                <text wx:if="{{item.source_label}}" class="paper-chip">来源 {{item.source_label}}</text>
+              </view>
+              <text wx:if="{{item.source_note}}" class="paper-sub">说明：{{item.source_note}}</text>
+              <text class="paper-sub">短文、题目与答题线由服务端 PDF 排版，此处为已选文章信息。</text>
+            </view>
+          </view>
+
+          <view wx:elif="{{section.kind === 'writing'}}" class="paper-list">
+            <view wx:for="{{section.items}}" wx:key="_key" class="paper-list-item {{index === section.items.length - 1 ? 'is-last' : ''}}">
+              <text class="paper-list-text">{{index + 1}}. {{item.title_or_prompt || item.genre}}</text>
+              <view class="paper-tags">
+                <text wx:if="{{item.genre}}" class="paper-chip">{{item.genre}}</text>
+              </view>
+              <text wx:if="{{item.requirements}}" class="paper-sub">要求：{{item.requirements}}</text>
+              <text wx:if="{{item.picture_prompt}}" class="paper-sub">看图提示：{{item.picture_prompt}}</text>
+              <text wx:if="{{item.source_label || item.semester || item.unit_name}}" class="paper-sub">来源：{{item.source_label || '未标注'}}{{item.semester ? ' · ' + item.semester : ''}}{{item.unit_name ? ' · ' + item.unit_name : ''}}</text>
+              <text wx:if="{{item.source_note}}" class="paper-sub">说明：{{item.source_note}}</text>
+              <text class="paper-sub">{{item.writing_lines ? item.writing_lines + ' 行稿纸' : '稿纸行数以服务端 PDF 排版为准'}}，由服务端 PDF 生成打印稿纸。</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="paper-footer">
+          <text class="paper-footer-text">{{payload.includeAnswerSheet ? '参考答案另页' : '不含参考答案'}}</text>
+          <text class="paper-footer-text">第 1 页 · 共 1 页</text>
+        </view>
+      </view>
+
+      <view class="meta-card">
+        <view class="meta-cell">
+          <text class="meta-label">纸张</text>
+          <text class="meta-value">A4</text>
+        </view>
+        <view class="meta-cell">
+          <text class="meta-label">{{styleMode === 'math' ? '字体' : '版式'}}</text>
+          <text class="meta-value">{{styleFontLabel || '模板固定'}}</text>
+        </view>
+        <view class="meta-cell meta-cell--action" bindtap="pickMargin">
+          <text class="meta-label">页边距</text>
+          <view class="meta-value-row">
+            <text class="meta-value">{{marginLabel}}</text>
+            <view class="mini-caret"></view>
+          </view>
+        </view>
+      </view>
+      <text class="meta-note">{{marginNote}}</text>
+    </block>
+  </view>
+
+  <view wx:if="{{payload}}" class="preview-dock">
+    <button class="dock-secondary" bindtap="goReselect">重新选择</button>
+    <button class="dock-primary" loading="{{printing}}" disabled="{{printing}}" bindtap="printNow">
+      <view class="btn-glyph">
+        <image class="btn-glyph-img" src="/assets/icon-printer-white.png" mode="aspectFit" />
+      </view>
+      <text>{{printing ? '正在生成…' : '打印预览'}}</text>
+    </button>
+  </view>
+</view>

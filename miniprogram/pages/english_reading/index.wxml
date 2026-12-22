@@ -1,0 +1,85 @@
+<view class="page sub-page english-reading-page">
+  <app-header title="英语阅读理解" />
+
+  <view class="page-body">
+    <view class="filter-bar">
+      <picker class="filter-picker" mode="selector" range="{{gradeOptions}}" value="{{gradeIndex}}" bindchange="onGradeChange">
+        <view class="filter-pill">
+          <text class="filter-key">年级</text>
+          <text class="filter-val">{{gradeLabel}}</text>
+          <view class="mini-caret"></view>
+        </view>
+      </picker>
+      <picker class="filter-picker is-last" mode="selector" range="{{semesterLabels}}" value="{{semesterIndex}}" bindchange="onSemesterChange">
+        <view class="filter-pill is-last">
+          <text class="filter-key">册次</text>
+          <text class="filter-val">{{semesterLabels[semesterIndex]}}</text>
+          <view class="mini-caret"></view>
+        </view>
+      </picker>
+    </view>
+
+    <view class="panel-card setting-card">
+      <view class="qty-row setting-qty">
+        <text class="qty-label">题目数量：</text>
+        <view class="stepper">
+          <view class="stepper-btn {{count > 1 ? '' : 'is-disabled'}}" data-delta="-1" bindtap="changeCount">-</view>
+          <text class="stepper-value">{{count}}</text>
+          <view class="stepper-btn {{count >= maxCount ? 'is-disabled' : ''}}" data-delta="1" bindtap="changeCount">+</view>
+        </view>
+        <text class="qty-hint">每次打印 {{count}} 篇阅读</text>
+      </view>
+      <view class="switch-line setting-switch">
+        <view class="switch-copy">
+          <text class="switch-name">附参考答案</text>
+          <text class="switch-desc">答案与解析单独排在阅读文章之后</text>
+        </view>
+        <switch checked="{{includeAnswerSheet}}" color="#2f7cf6" bindchange="onAnswerSheetChange" />
+      </view>
+    </view>
+
+    <view wx:if="{{loading}}" class="state-card">
+      <text class="state-text">正在读取已发布英语阅读文章…</text>
+    </view>
+
+    <block wx:elif="{{passages.length}}">
+      <view class="section-heading">
+        <text class="section-title">本次打印篇目</text>
+        <text class="section-note">共 {{passages.length}} 篇</text>
+      </view>
+      <view class="card preview-card">
+        <view
+          wx:for="{{passages}}"
+          wx:key="id"
+          class="inline-list-item {{index === passages.length - 1 ? 'is-last' : ''}}"
+        >
+          <view class="inline-item-head">
+            <text class="inline-item-title">{{item.title}}</text>
+            <text class="inline-item-number">{{index + 1}}</text>
+          </view>
+          <view class="list-item-tags">
+            <text class="tag tag--gray">{{item.genre || '阅读'}}</text>
+            <text class="tag">难度 {{item.difficulty_label || '基础'}}</text>
+            <text wx:if="{{item.semester}}" class="tag tag--green">{{item.semester}}</text>
+            <text wx:if="{{item.source_label}}" class="tag tag--purple">来源 {{item.source_label}}</text>
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <view wx:else class="empty-card">
+      <view class="empty-icon">阅</view>
+      <text class="empty-title">当前筛选条件暂无已发布英语阅读文章</text>
+      <text class="empty-copy">可切换年级或册次后重试；当前不会用虚构内容填充。新文章需在管理后台审核发布后才会显示。</text>
+    </view>
+  </view>
+
+  <view class="action-dock">
+    <button class="btn-primary" loading="{{exporting}}" disabled="{{exporting || loading}}" bindtap="previewPractice">
+      <view class="btn-glyph">
+        <image class="btn-glyph-img" src="/assets/icon-printer-white.png" mode="aspectFit" />
+      </view>
+      <text>{{loading ? '正在读取资料…' : '预览打印'}}</text>
+    </button>
+  </view>
+</view>
