@@ -18,13 +18,13 @@ V1.1 已完成 P1–P6 的后端、管理端和小程序主流程骨架：数学
 - `POST /api/v1/mini/english/prints`：英语练习 PDF
 - `GET /api/v1/mini/print-jobs/{id}`：打印任务状态
 
-数据库状态：当前 PostgreSQL 已执行增量迁移至 `20261217_001`；阅读文章、阅读题目、作文任务和英语练习表已创建。当前数据库没有已发布语文或英语资料，需通过管理端导入经授权文件并审核发布后才能真实练习。
+数据库状态：Alembic 当前 head 为 `20261223_001`（在 `20261219_002` 基础上增加匿名用户追踪字段与访问记录表 `mini_user_visits`）。部署到服务器后需在项目根目录或 `backend` 目录之外执行 `alembic upgrade head`，避免 `backend/alembic` 目录遮蔽 Alembic 包名。
 
 标准模板位于 `templates/v11/小学学习打印助手_V1.1_标准资料导入模板.xlsx`。
 
 ## 当前开发进度
 
-后端已具备数据库模型与初始迁移、字典初始化、数学口算生成、语文和英语已发布资料抽取及 A4 PDF 生成，以及管理员登录和资料导入→暂存→审核→发布 API。管理后台现已接入管理员登录、导入任务工作台、资料上传、逐条审核/修正和批次发布流程；小程序数学口算、语文资料练习与英语资料练习主流程已接入后端。完整资料库管理、用户/反馈运营、系统配置页面尚未实现；真实 PostgreSQL 集成测试和上线安全审查尚未完成，当前仍不能视为完整可上线产品。
+后端已具备数据库模型与初始迁移、字典初始化、数学口算生成、语文和英语已发布资料抽取及 A4 PDF 生成，以及管理员登录和资料导入→暂存→审核→发布 API。管理后台现聚焦三个模块：数据总览（资料总数、注册用户、累计打印、今日访问、今日打印、7/30/90 天趋势、学科使用占比）、内容库管理（按学科/年级/册次/题型统计与筛选、查看/编辑/删除，默认数学一年级上册应用题、每页 10 条）、用户管理（用户、性别、年龄、地区、设备型号、访问次数、打印次数，支持排序、每页 10 人）。导入工作台暂不启用，但导入 API 保持可用。小程序端已接入数学口算、语文/英语资料练习与合成卷、匿名访问与打印统计，以及个人页可选的性别/年龄/地区资料；不采集姓名、手机号等个人身份信息。反馈运营、系统配置页面尚未实现；真实 PostgreSQL 集成测试和上线安全审查尚未完成，当前仍不能视为完整可上线产品。
 
 ## 目录
 
@@ -68,7 +68,7 @@ npm install
 npm run dev
 ```
 
-浏览器打开 `http://localhost:5173/`。默认连接 `http://127.0.0.1:8000` 后端；如需更改，可在 `admin-web/.env.local` 配置 `VITE_API_BASE_URL`。登录和导入需要先启动后端、配置数据库、执行迁移和字典初始化，并创建管理员账号。管理端当前包含工作台、资料导入、批次审核/修正及发布流程；尚未包含完整资料库、用户运营和系统设置模块。
+浏览器打开 `http://localhost:5173/`。默认连接 `http://127.0.0.1:8000` 后端；如需更改，可在 `admin-web/.env.local` 配置 `VITE_API_BASE_URL`。登录需要先启动后端、配置数据库、执行迁移和字典初始化，并创建管理员账号。管理端当前包含数据总览、内容库管理（统计矩阵、筛选、查看/编辑/删除）、用户管理（排序与分页）；资料导入流程暂不启用。生产部署时管理后台仅监听 `127.0.0.1:4173`，通过 SSH 隧道访问，不对公网暴露。
 
 ## 微信小程序
 
@@ -100,7 +100,9 @@ python -m scripts.create_admin --username admin --role super_admin
 
 生产环境必须配置至少 32 位的强随机 `ADMIN_JWT_SECRET`；生产模式使用默认或过短密钥时应用拒绝启动。不要创建或提交弱密码管理员。
 
-后台接口：`POST /api/v1/admin/login`；`GET /api/v1/admin/imports`（任务列表）；`POST /api/v1/admin/imports`（multipart）；`GET /api/v1/admin/imports/{id}`；`PATCH /api/v1/admin/imports/{id}/records/{record_id}`（修正退回/校验失败的行）；`PATCH /api/v1/admin/imports/{id}/records/{record_id}/review`（decision 为 `approved` / `rejected`）；`POST /api/v1/admin/imports/{id}/publish`。使用 Bearer token。发布后的数据写入相应学科资料表，并记录内容审计日志。
+后台接口：`POST /api/v1/admin/login`；`GET /api/v1/admin/overview?days=7|30|90`（数据总览）；`GET /api/v1/admin/content/stats`（内容库统计矩阵）；`GET /api/v1/admin/content`（列表，支持 `subject`、`content_type`、`grade`、`semester`、`keyword`、`status`、`page`、`page_size`）；`GET/PATCH/DELETE /api/v1/admin/content/{subject}/{content_type}/{item_id}`（查看/编辑/删除，编辑会校验来源标注并写入审计日志）；`GET /api/v1/admin/users`（用户列表，支持 `page`、`page_size`、`sort_by`、`sort_order`、`keyword`）。使用 Bearer token。资料导入接口保持可用：`GET/POST /api/v1/admin/imports`、`GET /api/v1/admin/imports/{id}`、`PATCH /api/v1/admin/imports/{id}/records/{record_id}`、`PATCH /api/v1/admin/imports/{id}/records/{record_id}/review`、`POST /api/v1/admin/imports/{id}/publish`。
+
+小程序匿名追踪接口：`POST /api/v1/mini/users/visit`（上报访问并返回访问/打印次数）；`POST/GET /api/v1/mini/users/profile`（保存/读取可选的性别、年龄、地区、设备型号）。小程序通过 `X-Client-Id` 请求头上报稳定匿名标识，后端仅保存其 SHA-256 哈希。
 
 ## A4 PDF 生成
 
@@ -119,7 +121,7 @@ alembic upgrade head
 python -m scripts.seed_dictionaries
 ```
 
-首次迁移会创建全部参考表和基础字典；字典脚本可重复执行，不会创建默认管理员或弱密码。
+首次迁移会创建全部参考表和基础字典；字典脚本可重复执行，不会创建默认管理员或弱密码。升级已有数据库时先备份，再执行 `alembic upgrade head`；Linux 服务器使用系统 Python 3.12 与系统级依赖运行后端（不使用 `.venv`），PostgreSQL 运行在 Docker 中且仅绑定本机。服务器上不要在 `backend` 目录内使用 `python -m alembic`（`backend/alembic` 会遮蔽 Alembic 包）；可在项目根目录执行 `cd /opt/study_print_package && PYTHONPATH=backend alembic -c backend/alembic.ini upgrade head`，然后用 `psql` 或接口确认 `alembic_version` 为 `20261223_001` 且 `mini_user_visits` 表存在。
 
 ## 测试
 

@@ -17,3 +17,4 @@ class AdminLoginResponse(BaseModel):
     username: str
     display_name: str | None = None
     role_code: str
+    permissions: list[str] = Field(default_factory=list)

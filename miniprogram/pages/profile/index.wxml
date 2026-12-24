@@ -43,6 +43,32 @@
       </view>
     </view>
 
+    <view class="panel-card profile-info-card">
+      <view class="profile-settings-head">
+        <text class="panel-title">用户资料（选填）</text>
+        <text class="profile-settings-hint">仅用于使用统计，可随时修改</text>
+      </view>
+      <view class="profile-form-row">
+        <text class="profile-form-label">性别</text>
+        <picker class="profile-form-picker-wrap" mode="selector" range="{{genderOptions}}" value="{{genderIndex}}" bindchange="onGenderChange">
+          <view class="profile-form-picker">
+            <text class="profile-form-value">{{genderOptions[genderIndex]}}</text>
+            <view class="mini-caret"></view>
+          </view>
+        </picker>
+      </view>
+      <view class="profile-form-row">
+        <text class="profile-form-label">年龄</text>
+        <input class="profile-form-input" type="number" maxlength="3" placeholder="选填，1-120" placeholder-class="profile-form-placeholder" value="{{age}}" bindinput="onAgeInput" />
+      </view>
+      <view class="profile-form-row">
+        <text class="profile-form-label">地区</text>
+        <input class="profile-form-input" maxlength="40" placeholder="选填，例如：山东 济南" placeholder-class="profile-form-placeholder" value="{{region}}" bindinput="onRegionInput" />
+      </view>
+      <button class="profile-save-btn" hover-class="profile-save-btn--hover" loading="{{savingProfile}}" bindtap="onSaveProfile">保存资料</button>
+      <text class="profile-stats">已记录 {{visitCount}} 次访问 · {{printCount}} 次打印</text>
+    </view>
+
     <view class="menu-card">
       <view class="menu-item" hover-class="menu-item--hover" bindtap="openFavorites">
         <view class="menu-icon">

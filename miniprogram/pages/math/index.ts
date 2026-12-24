@@ -61,7 +61,8 @@ type MathPageData = {
   countIndex: number
   questionCount: number
   digitOptions: number[]
-  selectedDigit: number
+  leftDigits: number
+  rightDigits: number
   operations: OperationOption[]
   selectedOperations: OperationCode[]
   questions: MathQuestion[]
@@ -113,7 +114,8 @@ Page({
     countIndex: 1,
     questionCount: 20,
     digitOptions: [1, 2, 3],
-    selectedDigit: 1,
+    leftDigits: 1,
+    rightDigits: 1,
     operations: [
       { code: 'add', label: operationLabels.add, selected: true },
       { code: 'subtract', label: operationLabels.subtract, selected: true },
@@ -264,10 +266,16 @@ Page({
     this.setData({ wordCount, wordProblems: [] })
   },
 
-  selectDigit(event: { currentTarget: { dataset: { digit: number | string } } }) {
-    const selectedDigit = Number(event.currentTarget.dataset.digit)
-    if (selectedDigit === this.data.selectedDigit) return
-    this.setData({ selectedDigit, questions: [], hasQuestions: false })
+  selectLeftDigits(event: { currentTarget: { dataset: { digit: number | string } } }) {
+    const leftDigits = Number(event.currentTarget.dataset.digit)
+    if (leftDigits === this.data.leftDigits) return
+    this.setData({ leftDigits, questions: [], hasQuestions: false })
+  },
+
+  selectRightDigits(event: { currentTarget: { dataset: { digit: number | string } } }) {
+    const rightDigits = Number(event.currentTarget.dataset.digit)
+    if (rightDigits === this.data.rightDigits) return
+    this.setData({ rightDigits, questions: [], hasQuestions: false })
   },
 
   selectDifficulty(event: { currentTarget: { dataset: { difficulty: string } } }) {
@@ -293,6 +301,13 @@ Page({
       wx.showToast({ title: '请至少选择一种运算', icon: 'none' })
       return
     }
+    const needsLeftAtLeastRight = this.data.selectedOperations.some(
+      (operation) => operation === 'subtract' || operation === 'divide'
+    )
+    if (needsLeftAtLeastRight && this.data.leftDigits < this.data.rightDigits) {
+      wx.showToast({ title: '减法、除法要求第一个数不少于第二个数', icon: 'none', duration: 2500 })
+      return
+    }
     this.setData({ loading: true })
     try {
       const result = await request<MathQuestion[] | { code: string; message: string }>(
@@ -302,7 +317,8 @@ Page({
           grade: this.data.grade,
           operations: this.data.selectedOperations,
           count: this.data.questionCount,
-          operand_digits: [this.data.selectedDigit],
+          left_digits: this.data.leftDigits,
+          right_digits: this.data.rightDigits,
           difficulty: 'basic',
           carry_borrow: 'mixed',
           add_carry: this.data.addCarryValues[this.data.addCarryIndex] || 'unlimited',

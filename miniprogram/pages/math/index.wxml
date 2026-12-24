@@ -65,14 +65,27 @@
       <text class="panel-title">选择口算条件</text>
 
       <view class="field-block">
-        <text class="field-key">几位数：</text>
+        <text class="field-key">第一个数位数：</text>
         <view class="chip-row">
           <view
             wx:for="{{digitOptions}}"
             wx:key="*this"
-            class="check-chip {{selectedDigit === item ? 'is-active' : ''}}"
+            class="check-chip {{leftDigits === item ? 'is-active' : ''}}"
             data-digit="{{item}}"
-            bindtap="selectDigit"
+            bindtap="selectLeftDigits"
+          >{{item}}位</view>
+        </view>
+      </view>
+
+      <view class="field-block">
+        <text class="field-key">第二个数位数：</text>
+        <view class="chip-row">
+          <view
+            wx:for="{{digitOptions}}"
+            wx:key="*this"
+            class="check-chip {{rightDigits === item ? 'is-active' : ''}}"
+            data-digit="{{item}}"
+            bindtap="selectRightDigits"
           >{{item}}位</view>
         </view>
       </view>

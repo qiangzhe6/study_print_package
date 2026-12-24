@@ -19,6 +19,7 @@ from app.models.models import (
 )
 from app.services.assembly_pdf_service import render_assembly_pdf
 from app.services.pdf_service import save_temporary_pdf
+from app.services.user_tracking import resolve_user
 
 router = APIRouter(prefix="/api/v1/mini", tags=["mini-assembly"])
 
@@ -288,8 +289,10 @@ def create_assembly_print(
     print_id, path = save_temporary_pdf(pdf_bytes)
     http_request.app.state.print_jobs[print_id] = (path, pdf_bytes)
 
+    user = resolve_user(db, http_request, payload)
     db.add(
         PrintJob(
+            user_id=user.id if user else None,
             content_type=f"{subject}_assembly",
             template_code="assembly_v1",
             settings_json={

@@ -3,10 +3,11 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db import get_db
-from app.models.models import EnglishItem, Grade
+from app.models.models import EnglishItem, Grade, PrintJob
 from app.schemas.english import EnglishGenerateRequest, EnglishPrintRequest
 from app.services.english_pdf_service import render_english_pdf
 from app.services.pdf_service import save_temporary_pdf
+from app.services.user_tracking import resolve_user
 
 router = APIRouter(prefix="/api/v1/english", tags=["english"])
 
@@ -86,6 +87,26 @@ def create_english_print(
     pdf_bytes = render_english_pdf(items, **render_kwargs)
     print_id, path = save_temporary_pdf(pdf_bytes)
     http_request.app.state.print_jobs[print_id] = (path, pdf_bytes)
+    user = resolve_user(db, http_request, request.model_dump())
+    db.add(
+        PrintJob(
+            user_id=user.id if user else None,
+            content_type="english_practice",
+            template_code=request.template_mode or "english_standard",
+            settings_json={
+                "subject": "english",
+                "grade": request.grade,
+                "item_ids": request.item_ids,
+                "include_answer_sheet": request.include_answer_sheet,
+                "template_mode": request.template_mode,
+                "repetitions": request.repetitions,
+            },
+            record_snapshot={"items": items},
+            pdf_storage_key=print_id,
+            status="completed",
+        )
+    )
+    db.commit()
     return {
         "id": print_id,
         "status": "completed",

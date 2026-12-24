@@ -7,6 +7,7 @@ from app.db import get_db
 from app.models.models import EnglishExercise, Grade, PrintJob
 from app.services.english_v11_pdf_service import render_english_exercise_pdf
 from app.services.pdf_service import save_temporary_pdf
+from app.services.user_tracking import resolve_user
 
 router = APIRouter(prefix="/api/v1/mini", tags=["mini-english"])
 
@@ -197,7 +198,10 @@ def create_english_exercise_print(payload: dict, http_request: Request, db: Sess
     pdf_bytes = render_english_exercise_pdf(items, grade.display_name, include_answer_sheet)
     print_id, path = save_temporary_pdf(pdf_bytes)
     http_request.app.state.print_jobs[print_id] = (path, pdf_bytes)
+    user = resolve_user(db, http_request, payload)
+    settings["subject"] = "english"
     db.add(PrintJob(
+        user_id=user.id if user else None,
         content_type="english_exercise",
         template_code="english_exercise_v11",
         settings_json=settings,

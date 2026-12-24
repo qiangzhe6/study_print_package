@@ -1,8 +1,13 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.db import get_db
+from app.models.models import PrintJob
+from app.services.user_tracking import resolve_user
 from app.schemas.math import MathGenerateRequest, MathQuestionResponse, GenerationFailureResponse
 from app.services.math_engine import GenerationFailure, MathConfig, generate_math
 from app.services.pdf_service import render_math_pdf, save_temporary_pdf
@@ -16,6 +21,8 @@ from app.api.reading_writing import router as reading_writing_router
 from app.api.english_exercises import router as english_exercises_router
 from app.api.assembly import router as assembly_router
 from app.api.print_job_status import router as print_job_status_router
+from app.api.admin_ops import router as admin_ops_router
+from app.api.mini_users import router as mini_users_router
 from fastapi import UploadFile, File, Depends
 from app.core.dependencies import require_admin, require_permission
 from app.core.password import verify_password
@@ -45,6 +52,8 @@ app.include_router(reading_writing_router)
 app.include_router(english_exercises_router)
 app.include_router(assembly_router)
 app.include_router(print_job_status_router)
+app.include_router(admin_ops_router)
+app.include_router(mini_users_router)
 
 
 @app.get("/health")
@@ -59,6 +68,8 @@ def math_generate(request: MathGenerateRequest):
         operations=tuple(request.operations),
         count=request.count,
         operand_digits=tuple(request.operand_digits) if request.operand_digits else None,
+        left_digits=request.left_digits,
+        right_digits=request.right_digits,
         difficulty=request.difficulty,
         carry_borrow=request.carry_borrow,
         add_carry=request.add_carry,
@@ -86,7 +97,7 @@ def math_generate(request: MathGenerateRequest):
 
 
 @app.post("/api/v1/prints", response_model=PrintCreateResponse)
-def create_print(request: PrintRequest):
+def create_print(request: PrintRequest, http_request: Request, db: Session = Depends(get_db)):
     questions = [question.model_dump() for question in request.questions]
     pdf_bytes = render_math_pdf(
         questions,
@@ -99,6 +110,29 @@ def create_print(request: PrintRequest):
     )
     job_id, path = save_temporary_pdf(pdf_bytes)
     _print_jobs[job_id] = (path, pdf_bytes)
+    try:
+        user = resolve_user(db, http_request, request.model_dump())
+        db.add(
+            PrintJob(
+                user_id=user.id if user else None,
+                content_type="math_oral",
+                template_code="math_oral_v1",
+                settings_json={
+                    "subject": "math",
+                    "grade": request.grade,
+                    "layout": request.layout,
+                    "include_answer_sheet": request.include_answer_sheet,
+                    "margin_mm": request.margin_mm,
+                },
+                record_snapshot={"title": request.title, "questions": questions},
+                pdf_storage_key=job_id,
+                status="completed",
+            )
+        )
+        db.commit()
+    except SQLAlchemyError:
+        # Printing must not fail just because usage tracking is unavailable.
+        db.rollback()
     return PrintCreateResponse(
         id=job_id,
         status="completed",

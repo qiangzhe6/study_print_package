@@ -7,6 +7,8 @@ class MathGenerateRequest(BaseModel):
     operations: list[Literal["add", "subtract", "multiply", "divide"]]
     count: int = Field(default=20, ge=1, le=50)
     operand_digits: list[int] | None = None
+    left_digits: int | None = None
+    right_digits: int | None = None
     difficulty: Literal["basic", "intermediate", "advanced"] = "basic"
     carry_borrow: Literal["unlimited", "mixed", "no_carry", "with_carry", "no_borrow", "with_borrow"] = "mixed"
     add_carry: Literal["unlimited", "carry", "no_carry"] = "unlimited"
@@ -26,6 +28,9 @@ class MathGenerateRequest(BaseModel):
         if self.operand_digits:
             if any(d not in (1, 2, 3) for d in self.operand_digits):
                 raise ValueError("数字位数仅支持 1、2、3 位")
+        for label, value in (("第一个数", self.left_digits), ("第二个数", self.right_digits)):
+            if value is not None and value not in (1, 2, 3):
+                raise ValueError(f"{label}位数仅支持 1、2、3 位")
         if self.result_range:
             low, high = self.result_range
             if low < 0 or high < low:

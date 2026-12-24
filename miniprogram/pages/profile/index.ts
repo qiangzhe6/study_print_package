@@ -1,11 +1,15 @@
 import { clearPrintHistory, getPrintHistory, PrintHistoryItem } from '../../utils/print'
 import { getProfileSettings, saveProfileSettings } from '../../utils/preview'
+import { getLocalUserProfile, saveLocalUserProfile, UserGender } from '../../utils/client'
+import { fetchUserProfile, saveUserProfile } from '../../utils/tracking'
 
 type HistoryViewItem = PrintHistoryItem & { _key: string }
 
 const UNIT_LABELS = ['第一单元', '第二单元', '第三单元', '第四单元', '第五单元', '第六单元', '第七单元', '第八单元']
 const GRADE_LABELS = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级']
 const SEMESTER_LABELS = ['上册', '下册']
+const GENDER_OPTIONS = ['未设置', '男', '女', '保密']
+const GENDER_VALUES: UserGender[] = ['', '男', '女', '保密']
 
 function unitIndexOf(unitName: string): number {
   const exact = UNIT_LABELS.indexOf(unitName)
@@ -33,6 +37,13 @@ Page({
     unitName: '第一单元',
     unitIndex: 0,
     profileMeta: '一年级 · 上册 · 第一单元',
+    genderOptions: GENDER_OPTIONS,
+    genderIndex: 0,
+    age: '',
+    region: '',
+    visitCount: 0,
+    printCount: 0,
+    savingProfile: false,
     history: [] as HistoryViewItem[],
     historyCount: 0,
     showHistory: false
@@ -40,6 +51,27 @@ Page({
 
   onShow() {
     this.refreshProfile()
+    this.loadRemoteProfile()
+  },
+
+  loadRemoteProfile() {
+    fetchUserProfile().then((remote) => {
+      if (!remote) return
+      const local = getLocalUserProfile()
+      const patch: { gender?: UserGender; age?: string; region?: string } = {}
+      if (!local.gender && remote.gender) patch.gender = remote.gender
+      if (!local.age && remote.age) patch.age = String(remote.age)
+      if (!local.region && remote.region) patch.region = remote.region
+      const profile = Object.keys(patch).length ? saveLocalUserProfile(patch) : local
+      const genderIndex = GENDER_VALUES.indexOf(profile.gender)
+      this.setData({
+        genderIndex: genderIndex >= 0 ? genderIndex : 0,
+        age: profile.age,
+        region: profile.region,
+        visitCount: Number(remote.visit_count) || 0,
+        printCount: Number(remote.print_count) || 0
+      })
+    })
   },
 
   refreshProfile() {
@@ -52,6 +84,8 @@ Page({
       ...item,
       _key: `${item.time}-${index}`
     }))
+    const userProfile = getLocalUserProfile()
+    const genderIndex = GENDER_VALUES.indexOf(userProfile.gender)
     this.setData({
       grade: gradeIndex + 1,
       gradeLabel,
@@ -61,8 +95,51 @@ Page({
       unitName: UNIT_LABELS[unitIndex],
       unitIndex,
       profileMeta: `${gradeLabel} · ${SEMESTER_LABELS[semesterIndex]} · ${UNIT_LABELS[unitIndex]}`,
+      genderIndex: genderIndex >= 0 ? genderIndex : 0,
+      age: userProfile.age,
+      region: userProfile.region,
       history,
       historyCount: history.length
+    })
+  },
+
+  onGenderChange(event: { detail: { value: string } }) {
+    const genderIndex = Number(event.detail.value)
+    this.setData({ genderIndex: genderIndex >= 0 && genderIndex < GENDER_OPTIONS.length ? genderIndex : 0 })
+  },
+
+  onAgeInput(event: { detail: { value: string } }) {
+    this.setData({ age: String(event.detail.value || '').replace(/[^\d]/g, '').slice(0, 3) })
+  },
+
+  onRegionInput(event: { detail: { value: string } }) {
+    this.setData({ region: String(event.detail.value || '').slice(0, 40) })
+  },
+
+  onSaveProfile() {
+    if (this.data.savingProfile) return
+    const ageText = String(this.data.age || '').trim()
+    if (ageText && (!/^\d+$/.test(ageText) || Number(ageText) < 1 || Number(ageText) > 120)) {
+      wx.showToast({ title: '年龄请填写 1-120 的整数', icon: 'none' })
+      return
+    }
+    const gender = GENDER_VALUES[this.data.genderIndex] || ''
+    this.setData({ savingProfile: true })
+    saveUserProfile({
+      gender,
+      age: ageText,
+      region: String(this.data.region || '').trim()
+    }).then((remote) => {
+      this.setData({ savingProfile: false })
+      if (remote) {
+        this.setData({
+          visitCount: Number(remote.visit_count) || 0,
+          printCount: Number(remote.print_count) || 0
+        })
+        wx.showToast({ title: '资料已保存', icon: 'none' })
+      } else {
+        wx.showToast({ title: '已保存到本机，联网后自动同步', icon: 'none' })
+      }
     })
   },
 

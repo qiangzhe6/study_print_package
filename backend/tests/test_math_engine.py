@@ -81,6 +81,38 @@ def test_deduplicate_and_stable_seed():
     assert len(keys) == len(first)
 
 
+def test_independent_operand_digit_widths_for_all_operations():
+    cases = [
+        dict(operations=("add",), left_digits=1, right_digits=2, count=30),
+        dict(operations=("subtract",), left_digits=2, right_digits=1, count=30),
+        dict(operations=("multiply",), left_digits=2, right_digits=3, count=30),
+        dict(operations=("divide",), left_digits=2, right_digits=1, count=30),
+    ]
+    for kwargs in cases:
+        result = generate_math(MathConfig(grade=4, seed=2026, **kwargs))
+        assert not isinstance(result, GenerationFailure), kwargs
+        assert len(result) == kwargs["count"]
+        left_min, left_max = (1, 9) if kwargs["left_digits"] == 1 else (10 ** (kwargs["left_digits"] - 1), 10 ** kwargs["left_digits"] - 1)
+        right_min, right_max = (1, 9) if kwargs["right_digits"] == 1 else (10 ** (kwargs["right_digits"] - 1), 10 ** kwargs["right_digits"] - 1)
+        for q in result:
+            assert left_min <= q.left <= left_max, q
+            assert right_min <= q.right <= right_max, q
+            assert q.operation == kwargs["operations"][0]
+
+
+def test_fixed_width_subtraction_rejects_widths_that_cannot_be_nonnegative():
+    result = generate_math(MathConfig(
+        grade=3,
+        operations=("subtract",),
+        count=5,
+        left_digits=1,
+        right_digits=2,
+        seed=1,
+    ))
+    assert isinstance(result, GenerationFailure)
+    assert result.code == "NO_VALID_QUESTIONS"
+
+
 def test_invalid_grade_and_count_return_failure():
     bad_grade = generate_math(MathConfig(grade=7, operations=("add",), count=20))
     bad_count = generate_math(MathConfig(grade=3, operations=("add",), count=51))

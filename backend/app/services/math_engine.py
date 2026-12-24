@@ -25,6 +25,8 @@ class MathConfig:
     operations: tuple[Operation, ...]
     count: int = 20
     operand_digits: tuple[int, ...] | None = None
+    left_digits: int | None = None
+    right_digits: int | None = None
     difficulty: Literal["basic", "intermediate", "advanced"] = "basic"
     carry_borrow: CarryMode = "mixed"
     add_carry: AddCarryMode = "unlimited"
@@ -68,8 +70,18 @@ class GenerationFailure:
     message: str
 
 
-def normalize_digits(config: MathConfig) -> tuple[int, ...]:
-    return config.operand_digits or tuple(GRADE_RULES[config.grade]["digit_options"])
+def normalize_digit_options(config: MathConfig) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    """Return allowed digit widths for the left and right operands.
+
+    ``left_digits`` / ``right_digits`` fix a single width per operand. The
+    legacy ``operand_digits`` list remains a pool shared by both operands, and
+    grade defaults apply when nothing is specified.
+    """
+    default_digits = tuple(GRADE_RULES[config.grade]["digit_options"])
+    base_digits = config.operand_digits or default_digits
+    left_options = (config.left_digits,) if config.left_digits is not None else base_digits
+    right_options = (config.right_digits,) if config.right_digits is not None else base_digits
+    return left_options, right_options
 
 
 def has_carry(left: int, right: int) -> bool:
@@ -146,10 +158,18 @@ def _matches_carry_mode(operation: str, left: int, right: int, mode: CarryMode, 
     return True
 
 
-def generate_question(operation: Operation, rng: random.Random, digits_options: tuple[int, ...], config: MathConfig) -> Question | None:
+def generate_question(
+    operation: Operation,
+    rng: random.Random,
+    left_digit_options: tuple[int, ...],
+    right_digit_options: tuple[int, ...],
+    config: MathConfig,
+) -> Question | None:
     result_min, result_max = _result_range(config)
-    left_digits = rng.choice(digits_options)
-    right_digits = rng.choice(digits_options)
+    left_options = left_digit_options
+    right_options = right_digit_options
+    left_digits = rng.choice(left_options)
+    right_digits = rng.choice(right_options)
     left_min, left_max = _digits_range(left_digits)
     right_min, right_max = _digits_range(right_digits)
 
@@ -164,7 +184,11 @@ def generate_question(operation: Operation, rng: random.Random, digits_options: 
         left = rng.randint(left_min, left_max)
         right = rng.randint(right_min, right_max)
         if left < right:
-            left, right = right, left
+            # Only swap when both values still fit the configured operand widths.
+            if right_min <= left <= right_max and left_min <= right <= left_max:
+                left, right = right, left
+            else:
+                return None
         answer = left - right
         if answer >= 0 and result_min <= answer <= result_max and _matches_carry_mode(operation, left, right, config.carry_borrow, config):
             return Question(0, operation, left, right, answer)
@@ -182,7 +206,7 @@ def generate_question(operation: Operation, rng: random.Random, digits_options: 
             return None
         # Pick the quotient inside the feasible interval so that left stays
         # within the operand digit range instead of rejecting on random draws.
-        quotient_min = max(1, result_min)
+        quotient_min = max(1, result_min, (left_min + right - 1) // right)
         quotient_max = min(left_max // right, result_max)
         if quotient_max < quotient_min:
             return None
@@ -208,14 +232,15 @@ def _expanded_result_range(config: MathConfig, operation: str) -> tuple[int, int
     """
     if config.result_range:
         return None
-    digits = normalize_digits(config)
-    max_operand = (10 ** max(digits)) - 1
+    left_options, right_options = normalize_digit_options(config)
+    max_left = (10 ** max(left_options)) - 1
+    max_right = (10 ** max(right_options)) - 1
     if operation == "add":
-        operation_max = max_operand * 2
+        operation_max = max_left + max_right
     elif operation == "multiply":
-        operation_max = max_operand * max_operand
+        operation_max = max_left * max_right
     else:
-        operation_max = max_operand
+        operation_max = max_left
     grade_min, grade_max = GRADE_RULES[config.grade]["result_range"]
     high = max(operation_max, grade_max)
     return (grade_min, high)
@@ -228,7 +253,8 @@ def _carry_relaxed(config: MathConfig) -> MathConfig:
 def _try_generate(
     operation: Operation,
     rng: random.Random,
-    digits: tuple[int, ...],
+    left_digit_options: tuple[int, ...],
+    right_digit_options: tuple[int, ...],
     cfg: MathConfig,
     seen: set[tuple],
     *,
@@ -236,7 +262,7 @@ def _try_generate(
     attempts: int,
 ) -> Question | None:
     for _ in range(attempts):
-        candidate = generate_question(operation, rng, digits, cfg)
+        candidate = generate_question(operation, rng, left_digit_options, right_digit_options, cfg)
         if candidate is None:
             continue
         key = (candidate.operation, candidate.left, candidate.right)
@@ -255,8 +281,8 @@ def generate_math(config: MathConfig) -> list[Question] | GenerationFailure:
         return GenerationFailure("NO_VALID_QUESTIONS", "至少选择一种运算类型。")
     if not 1 <= config.count <= 50:
         return GenerationFailure("NO_VALID_QUESTIONS", "题量必须在 1 至 50 道之间。")
-    digits = normalize_digits(config)
-    if any(d not in (1, 2, 3) for d in digits):
+    left_options, right_options = normalize_digit_options(config)
+    if any(d not in (1, 2, 3) for d in (*left_options, *right_options)):
         return GenerationFailure("NO_VALID_QUESTIONS", "数字位数仅支持 1、2、3 位，请放宽位数限制。")
 
     rng = random.Random(config.seed)
@@ -299,7 +325,8 @@ def generate_math(config: MathConfig) -> list[Question] | GenerationFailure:
             found = _try_generate(
                 operation,
                 rng,
-                digits,
+                left_options,
+                right_options,
                 cfg,
                 seen,
                 dedupe=use_dedupe,

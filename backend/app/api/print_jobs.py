@@ -7,6 +7,7 @@ from app.db import get_db
 from app.models.models import Grade, MathWordProblem, PrintJob
 from app.services.math_word_pdf_service import render_math_word_pdf
 from app.services.pdf_service import save_temporary_pdf
+from app.services.user_tracking import resolve_user
 
 router = APIRouter(prefix="/api/v1/mini", tags=["mini-print"])
 
@@ -63,7 +64,9 @@ def create_mini_print_job(
     print_id, path = save_temporary_pdf(pdf_bytes)
     http_request.app.state.print_jobs[print_id] = (path, pdf_bytes)
 
+    user = resolve_user(db, http_request, payload)
     job = PrintJob(
+        user_id=user.id if user else None,
         content_type="math_word_problem",
         template_code=template_code,
         settings_json={

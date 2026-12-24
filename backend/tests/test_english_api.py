@@ -30,9 +30,16 @@ class FakeSession:
     def __init__(self, items):
         self.grades = [Grade(id=3, grade_number=3, display_name="三年级")]
         self.items = items
+        self.added = []
 
     def query(self, model):
         return FakeQuery(self.grades if model is Grade else self.items)
+
+    def add(self, row):
+        self.added.append(row)
+
+    def commit(self):
+        pass
 
     def close(self):
         pass

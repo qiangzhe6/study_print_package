@@ -11,11 +11,32 @@ class User(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     openid_hash: Mapped[str | None] = mapped_column(String(128), unique=True)
     unionid_hash: Mapped[str | None] = mapped_column(String(128))
+    client_id_hash: Mapped[str | None] = mapped_column(String(128), unique=True)
     nickname: Mapped[str | None] = mapped_column(String(80))
+    gender: Mapped[str | None] = mapped_column(String(10))
+    age: Mapped[int | None] = mapped_column(Integer)
+    region: Mapped[str | None] = mapped_column(String(120))
+    device_model: Mapped[str | None] = mapped_column(String(120))
     status: Mapped[str] = mapped_column(String(20), default="active")
     created_at: Mapped[datetime] = mapped_column(default=func.now())
     last_active_at: Mapped[datetime | None]
-    __table_args__ = (CheckConstraint("status IN ('active','disabled','deleted')", name="ck_users_status"),)
+    __table_args__ = (
+        CheckConstraint("status IN ('active','disabled','deleted')", name="ck_users_status"),
+        CheckConstraint("gender IS NULL OR gender IN ('男','女','保密')", name="ck_users_gender"),
+        CheckConstraint("age IS NULL OR (age BETWEEN 1 AND 120)", name="ck_users_age"),
+    )
+
+
+class MiniUserVisit(Base):
+    __tablename__ = "mini_user_visits"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    visited_at: Mapped[datetime] = mapped_column(default=func.now())
+    device_model: Mapped[str | None] = mapped_column(String(120))
+    __table_args__ = (
+        Index("idx_mini_user_visits_user_time", "user_id", "visited_at"),
+        Index("idx_mini_user_visits_visited_at", "visited_at"),
+    )
 
 
 class Role(Base):

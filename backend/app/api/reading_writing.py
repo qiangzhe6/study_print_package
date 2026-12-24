@@ -11,6 +11,7 @@ from app.services.reading_writing_pdf_service import (
     render_writing_pdf,
 )
 from app.services.pdf_service import save_temporary_pdf
+from app.services.user_tracking import resolve_user
 
 router = APIRouter(prefix="/api/v1/mini", tags=["mini-reading-writing"])
 
@@ -232,7 +233,10 @@ def create_reading_print(payload: dict, http_request: Request, db: Session = Dep
     )
     print_id, path = save_temporary_pdf(pdf_bytes)
     http_request.app.state.print_jobs[print_id] = (path, pdf_bytes)
+    user = resolve_user(db, http_request, payload)
+    settings["subject"] = subject_code
     db.add(PrintJob(
+        user_id=user.id if user else None,
         content_type="reading",
         template_code="reading_v11",
         settings_json=settings,
@@ -298,7 +302,10 @@ def create_writing_print(payload: dict, http_request: Request, db: Session = Dep
         pdf_bytes = render_writing_batch_pdf(tasks_data, grade.display_name, subject_code=subject_code)
     print_id, path = save_temporary_pdf(pdf_bytes)
     http_request.app.state.print_jobs[print_id] = (path, pdf_bytes)
+    user = resolve_user(db, http_request, payload)
+    settings["subject"] = subject_code
     db.add(PrintJob(
+        user_id=user.id if user else None,
         content_type="writing",
         template_code="writing_v11",
         settings_json=settings,

@@ -78,3 +78,47 @@ export async function login(username, password) {
     });
     return saveSession(response);
 }
+export function fetchOverview(days) {
+    return apiRequest(`/api/v1/admin/overview?days=${days}`);
+}
+export function fetchContentStats() {
+    return apiRequest('/api/v1/admin/content/stats');
+}
+export function fetchContentList(params) {
+    const query = new URLSearchParams();
+    query.set('subject', params.subject);
+    query.set('content_type', params.content_type);
+    query.set('grade', String(params.grade));
+    query.set('semester', params.semester);
+    query.set('page', String(params.page));
+    query.set('page_size', String(params.page_size));
+    if (params.keyword?.trim())
+        query.set('keyword', params.keyword.trim());
+    if (params.status && params.status !== 'all')
+        query.set('status', params.status);
+    return apiRequest(`/api/v1/admin/content?${query.toString()}`);
+}
+export function fetchContentDetail(subject, contentType, id) {
+    return apiRequest(`/api/v1/admin/content/${subject}/${contentType}/${id}`);
+}
+export function updateContent(subject, contentType, id, payload) {
+    return apiRequest(`/api/v1/admin/content/${subject}/${contentType}/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload)
+    });
+}
+export function deleteContent(subject, contentType, id) {
+    return apiRequest(`/api/v1/admin/content/${subject}/${contentType}/${id}`, {
+        method: 'DELETE'
+    });
+}
+export function fetchUsers(params) {
+    const query = new URLSearchParams();
+    query.set('page', String(params.page));
+    query.set('page_size', String(params.page_size));
+    query.set('sort_by', params.sort_by);
+    query.set('sort_order', params.sort_order);
+    if (params.keyword?.trim())
+        query.set('keyword', params.keyword.trim());
+    return apiRequest(`/api/v1/admin/users?${query.toString()}`);
+}

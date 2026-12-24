@@ -3,6 +3,147 @@ export type AdminProfile = {
   username: string
   display_name: string | null
   role_code: string
+  permissions?: string[]
+}
+
+export type SubjectCode = 'math' | 'chinese' | 'english'
+
+export type OverviewTotals = {
+  content_count: number
+  published_content_count: number
+  user_count: number
+  print_count: number
+  today_visits: number
+  today_prints: number
+}
+
+export type TrendPoint = {
+  date: string
+  label: string
+  visits: number
+  prints: number
+  registrations: number
+}
+
+export type SubjectUsage = {
+  subject: SubjectCode
+  label: string
+  count: number
+  percent: number
+}
+
+export type AdminOverview = {
+  totals: OverviewTotals
+  trends: {
+    days: number
+    points: TrendPoint[]
+  }
+  subject_usage: SubjectUsage[]
+  generated_at: string | null
+}
+
+export type ContentTypeOption = {
+  code: string
+  label: string
+}
+
+export type ContentStatsRow = {
+  grade: number
+  grade_label: string
+  counts: Record<string, number>
+  total: number
+}
+
+export type ContentStatsSubject = {
+  subject: SubjectCode
+  label: string
+  types: ContentTypeOption[]
+  rows: ContentStatsRow[]
+  totals: {
+    counts: Record<string, number>
+    total: number
+  }
+  total: number
+}
+
+export type ContentStats = {
+  total: number
+  subjects: Record<SubjectCode, ContentStatsSubject>
+  grades: Array<{ grade: number; label: string }>
+  provenance: string[]
+}
+
+export type ContentItem = {
+  id: number
+  subject: SubjectCode
+  subject_label: string
+  content_type: string
+  type_label: string
+  title: string
+  summary: string
+  grade: number | null
+  grade_label: string
+  semester: string | null
+  unit_name: string | null
+  status: string | null
+  source_note: string | null
+  rights_basis: string | null
+  created_at: string | null
+  updated_at: string | null
+  fields: Record<string, unknown>
+}
+
+export type ReadingQuestion = {
+  id?: number
+  question_no: number
+  question_type: string
+  question_text: string
+  options_json: unknown
+  answer: string | null
+  explanation: string | null
+  points: number | null
+}
+
+export type ContentDetail = ContentItem & {
+  questions?: ReadingQuestion[]
+}
+
+export type ContentListResponse = {
+  items: ContentItem[]
+  total: number
+  page: number
+  page_size: number
+  pages: number
+  filters: {
+    subject: SubjectCode
+    content_type: string
+    grade: number
+    semester: string
+  }
+}
+
+export type AdminUserItem = {
+  id: number
+  user_label: string
+  nickname: string | null
+  gender: string
+  age: number | null
+  region: string
+  device_model: string
+  visit_count: number
+  print_count: number
+  last_active_at: string | null
+  created_at: string | null
+}
+
+export type AdminUserListResponse = {
+  items: AdminUserItem[]
+  total: number
+  page: number
+  page_size: number
+  pages: number
+  sort_by: string
+  sort_order: 'asc' | 'desc'
 }
 
 export type ImportRecord = {
@@ -112,4 +253,80 @@ export async function login(username: string, password: string): Promise<AdminPr
     body: JSON.stringify({ username, password })
   })
   return saveSession(response)
+}
+
+export function fetchOverview(days: 7 | 30 | 90): Promise<AdminOverview> {
+  return apiRequest<AdminOverview>(`/api/v1/admin/overview?days=${days}`)
+}
+
+export function fetchContentStats(): Promise<ContentStats> {
+  return apiRequest<ContentStats>('/api/v1/admin/content/stats')
+}
+
+export function fetchContentList(params: {
+  subject: SubjectCode
+  content_type: string
+  grade: number
+  semester: string
+  keyword?: string
+  status?: string
+  page: number
+  page_size: number
+}): Promise<ContentListResponse> {
+  const query = new URLSearchParams()
+  query.set('subject', params.subject)
+  query.set('content_type', params.content_type)
+  query.set('grade', String(params.grade))
+  query.set('semester', params.semester)
+  query.set('page', String(params.page))
+  query.set('page_size', String(params.page_size))
+  if (params.keyword?.trim()) query.set('keyword', params.keyword.trim())
+  if (params.status && params.status !== 'all') query.set('status', params.status)
+  return apiRequest<ContentListResponse>(`/api/v1/admin/content?${query.toString()}`)
+}
+
+export function fetchContentDetail(
+  subject: SubjectCode,
+  contentType: string,
+  id: number
+): Promise<ContentDetail> {
+  return apiRequest<ContentDetail>(`/api/v1/admin/content/${subject}/${contentType}/${id}`)
+}
+
+export function updateContent(
+  subject: SubjectCode,
+  contentType: string,
+  id: number,
+  payload: { fields: Record<string, unknown>; questions?: unknown[] }
+): Promise<ContentDetail> {
+  return apiRequest<ContentDetail>(`/api/v1/admin/content/${subject}/${contentType}/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  })
+}
+
+export function deleteContent(
+  subject: SubjectCode,
+  contentType: string,
+  id: number
+): Promise<{ id: number; deleted: boolean; message: string }> {
+  return apiRequest(`/api/v1/admin/content/${subject}/${contentType}/${id}`, {
+    method: 'DELETE'
+  })
+}
+
+export function fetchUsers(params: {
+  page: number
+  page_size: number
+  sort_by: string
+  sort_order: 'asc' | 'desc'
+  keyword?: string
+}): Promise<AdminUserListResponse> {
+  const query = new URLSearchParams()
+  query.set('page', String(params.page))
+  query.set('page_size', String(params.page_size))
+  query.set('sort_by', params.sort_by)
+  query.set('sort_order', params.sort_order)
+  if (params.keyword?.trim()) query.set('keyword', params.keyword.trim())
+  return apiRequest<AdminUserListResponse>(`/api/v1/admin/users?${query.toString()}`)
 }

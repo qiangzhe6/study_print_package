@@ -66,6 +66,16 @@ def admin_login(request: AdminLoginRequest, db: Session = Depends(get_db)):
     role = db.query(Role).filter_by(id=admin.role_id).first()
     if role is None:
         raise HTTPException(status_code=403, detail="管理员角色未配置")
+    permission_codes = [
+        row[0]
+        for row in (
+            db.query(Permission.permission_code)
+            .join(RolePermission, RolePermission.permission_id == Permission.id)
+            .filter(RolePermission.role_id == role.id)
+            .order_by(Permission.permission_code)
+            .all()
+        )
+    ]
     admin.last_login_at = datetime.now(timezone.utc)
     db.commit()
     return AdminLoginResponse(
@@ -74,6 +84,7 @@ def admin_login(request: AdminLoginRequest, db: Session = Depends(get_db)):
         username=admin.username,
         display_name=admin.display_name,
         role_code=role.role_code,
+        permissions=permission_codes,
     )
 
 
